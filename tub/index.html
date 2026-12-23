@@ -151,23 +151,11 @@
     border: 0;
   }
 
+  .date-picker { padding: 0; font-family: inherit; }
   .date-picker svg { pointer-events: none; }
-
-  .date-picker input[type="date"] {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    opacity: 0;
-    border: 0;
-    padding: 0;
-    margin: 0;
-    cursor: pointer;
-    font-size: 16px;
-    -webkit-appearance: none;
-    appearance: none;
-    color-scheme: light;
-  }
+  .tile .date-picker { background: transparent; }
+  .field[hidden] { display: none; }
+  input[type="date"].text-input { -webkit-appearance: none; appearance: none; display: block; min-width: 0; color-scheme: light; }
 
   .block { display: flex; flex-direction: column; gap: 12px; }
 
@@ -404,7 +392,7 @@
   .primary-btn:focus-visible,
   .done-btn:focus-visible,
   .undo-btn:focus-visible,
-  .date-picker:focus-within {
+  .date-picker:focus-visible {
     outline: 2px solid var(--accent-deep);
     outline-offset: 2px;
   }
@@ -470,6 +458,19 @@
     <div class="grid" id="grid"></div>
     <div class="storage-note" id="storage-note"></div>
   </section>
+</div>
+
+<div class="sheet-backdrop" id="date-backdrop">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="date-title">
+    <h2 id="date-title"></h2>
+    <label class="field">Date<input class="text-input" id="date-input" type="date"></label>
+    <label class="field" id="date-water-field">Water appearance<select id="date-water"></select></label>
+    <div class="sheet-error" id="date-error" role="alert"></div>
+    <div class="sheet-actions">
+      <button type="button" id="date-cancel">Cancel</button>
+      <button type="button" class="save" id="date-save">Save</button>
+    </div>
+  </div>
 </div>
 
 <div class="sheet-backdrop" id="note-backdrop">
@@ -769,29 +770,66 @@
     render();
   });
 
-  function datePicker(key, today, size) {
-    const wrap = document.createElement('label');
-    wrap.className = 'date-picker';
-    wrap.setAttribute('aria-label', 'Set a different last-done date');
-    wrap.innerHTML = '<svg viewBox="0 0 24 24" fill="none">' + CAL_PATH + '</svg>';
-    const input = document.createElement('input');
-    input.type = 'date';
-    input.max = today;
-    input.value = done[key] || today;
-    const initial = input.value;
-    // iOS fires 'change' while the wheel spins (and on open), and re-rendering
-    // detaches the picker. Commit only once the picker closes.
-    const commit = () => {
-      const v = input.value;
-      // Compare with the pre-filled value so just closing the picker logs nothing.
-      if (v && v !== initial) setTimeout(() => setDone(key, v, 'date updated'), 0);
-    };
-    input.addEventListener('blur', commit);
-    input.addEventListener('change', () => {
-      if (document.activeElement !== input) commit();
+  function calendarButton(label, onClick) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'date-picker';
+    btn.setAttribute('aria-label', label);
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none">' + CAL_PATH + '</svg>';
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  const dateBackdrop = document.getElementById('date-backdrop');
+  const dateInput = document.getElementById('date-input');
+  const dateWater = document.getElementById('date-water');
+  let onDateSave = null;
+
+  // water === null hides the dropdown (GFI, or no sheet connected)
+  function openDate(title, value, water, onSave) {
+    document.getElementById('date-title').textContent = title;
+    dateInput.max = fmt(new Date());
+    dateInput.value = value || dateInput.max;
+    document.getElementById('date-water-field').hidden = water === null;
+    if (water !== null) fillOptions(dateWater, water);
+    document.getElementById('date-error').textContent = '';
+    onDateSave = onSave;
+    dateBackdrop.setAttribute('data-open', '1');
+  }
+  const closeDate = () => dateBackdrop.removeAttribute('data-open');
+  document.getElementById('date-cancel').addEventListener('click', closeDate);
+  dateBackdrop.addEventListener('click', (e) => { if (e.target === dateBackdrop) closeDate(); });
+  document.getElementById('date-save').addEventListener('click', () => {
+    const v = dateInput.value;
+    if (!v || v > dateInput.max) {
+      document.getElementById('date-error').textContent = 'Pick a date that is today or earlier.';
+      return;
+    }
+    closeDate();
+    onDateSave(v, dateWater.value);
+  });
+
+  function datePicker(key) {
+    const task = TASKS.find((t) => t.key === key);
+    return calendarButton('Set a different date for ' + task.name, () => {
+      openDate(task.name, done[key], connected() ? extra.water : null, (date, water) => {
+        const changed = connected() && water !== extra.water;
+        const isToday = date === fmt(new Date());
+        // Today's reading is also the tub's current water.
+        if (changed && isToday) {
+          extra.water = water;
+          send({ type: 'water', id: newId(), value: water });
+        }
+        setDone(key, date, 'date saved');
+        if (changed && !isToday) {
+          const note = (extra.notes[key] || {}).note || '';
+          extra.notes[key] = { note, water };
+          send({ type: 'note', id: newId(), key, water, note });
+        }
+        save(EXTRA_KEY, extra);
+        render();
+      });
     });
-    wrap.appendChild(input);
-    return wrap;
   }
 
   const heroEl = document.getElementById('hero');
@@ -822,7 +860,7 @@
     btn.textContent = 'Mark done today';
     btn.addEventListener('click', () => setDone(t.key, item.today, 'marked done today'));
     actions.appendChild(btn);
-    actions.appendChild(datePicker(t.key, item.today));
+    actions.appendChild(datePicker(t.key));
     if (connected()) actions.appendChild(noteButton(t, 'hero-note-btn'));
     heroEl.appendChild(actions);
   }
@@ -844,7 +882,7 @@
       const tools = document.createElement('div');
       tools.className = 'tile-tools';
       if (connected()) tools.appendChild(noteButton(t, 'note-btn'));
-      tools.appendChild(datePicker(t.key, i.today));
+      tools.appendChild(datePicker(t.key));
       top.appendChild(tools);
       tile.appendChild(top);
 
@@ -931,27 +969,14 @@
       : 'None logged';
     document.getElementById('gfi-sub').textContent = gfi.note ? when + ' · ' + gfi.note : when;
 
-    const wrap = document.createElement('label');
-    wrap.className = 'date-picker';
-    wrap.setAttribute('aria-label', 'Log a GFI trip');
-    wrap.innerHTML = '<svg viewBox="0 0 24 24" fill="none">' + CAL_PATH + '</svg>';
-    const input = document.createElement('input');
-    input.type = 'date';
-    input.max = fmt(new Date());
-    input.value = gfi.date || input.max;
-    const initial = input.value;
-    const commit = () => {
-      const v = input.value;
-      if (!v || v === initial || (extra.gfi && extra.gfi.date === v)) return;
-      extra.gfi = { date: v, note: gfi.note || '' };
-      save(EXTRA_KEY, extra);
-      send({ type: 'gfi', id: newId(), date: v });
-      setTimeout(render, 0);
-    };
-    input.addEventListener('blur', commit);
-    input.addEventListener('change', () => { if (document.activeElement !== input) commit(); });
-    wrap.appendChild(input);
-    document.getElementById('gfi-picker').replaceChildren(wrap);
+    document.getElementById('gfi-picker').replaceChildren(calendarButton('Log a GFI trip', () => {
+      openDate('GFI trip', null, null, (date) => {
+        extra.gfi = { date, note: gfi.note || '' };
+        save(EXTRA_KEY, extra);
+        send({ type: 'gfi', id: newId(), date });
+        render();
+      });
+    }));
   }
 
   function render() {
