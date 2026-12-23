@@ -409,6 +409,26 @@
     outline-offset: 2px;
   }
 
+  .tile-tools { display: flex; gap: 2px; }
+  .note-btn { width: 34px; height: 34px; border: 0; border-radius: 11px; background: transparent; color: oklch(56% 0.03 220); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+  .note-btn svg { width: 16px; height: 16px; }
+  .note-btn[data-has="1"] { color: var(--accent-deep); background: var(--tile-btn); }
+  .hero-note-btn { width: 56px; min-height: 56px; border: 0; border-radius: 18px; background: oklch(100% 0 0 / 0.18); color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .hero-note-btn svg { width: 21px; height: 21px; }
+
+  .card { border-radius: 24px; padding: 6px 16px; background: var(--surface); box-shadow: 0 2px 10px oklch(45% 0.05 225 / 0.09); }
+  .card-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
+  .card-row + .card-row { border-top: 1px solid var(--tile-btn-hover); }
+  .card-title { font-size: 15px; font-weight: 700; }
+  .card-sub { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+  .card-row .date-picker { width: 44px; height: 44px; border-radius: 14px; background: var(--tile-btn); color: var(--accent-deep); }
+  .card-row .date-picker svg { width: 18px; height: 18px; }
+
+  select, textarea, .text-input { font-family: inherit; font-size: 16px; font-weight: 600; color: var(--text); background: var(--tile-btn); border: 1.5px solid var(--tile-btn-hover); border-radius: 12px; padding: 0 12px; min-height: 44px; }
+  textarea { padding: 10px 12px; min-height: 92px; resize: vertical; width: 100%; }
+  .text-input { width: 100%; }
+  .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+
   @media (prefers-reduced-motion: reduce) {
     .primary-btn, .done-btn, .toast-wrap { transition: none; }
   }
@@ -428,6 +448,20 @@
 
   <section class="hero" id="hero"></section>
 
+  <section class="card" id="extras" hidden>
+    <div class="card-row">
+      <div class="card-title">Water appearance</div>
+      <select id="water-select" aria-label="Water appearance"></select>
+    </div>
+    <div class="card-row">
+      <div>
+        <div class="card-title">Last GFI trip</div>
+        <div class="card-sub" id="gfi-sub"></div>
+      </div>
+      <div id="gfi-picker"></div>
+    </div>
+  </section>
+
   <section class="block">
     <div class="block-head">
       <div class="block-label">Everything else</div>
@@ -436,6 +470,18 @@
     <div class="grid" id="grid"></div>
     <div class="storage-note" id="storage-note"></div>
   </section>
+</div>
+
+<div class="sheet-backdrop" id="note-backdrop">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="note-title">
+    <h2 id="note-title"></h2>
+    <label class="field">Water appearance<select id="note-water"></select></label>
+    <label class="field">Notes<textarea id="note-text" maxlength="500"></textarea></label>
+    <div class="sheet-actions">
+      <button type="button" id="note-cancel">Cancel</button>
+      <button type="button" class="save" id="note-save">Save</button>
+    </div>
+  </div>
 </div>
 
 <div class="toast-wrap" id="toast-wrap">
@@ -447,9 +493,12 @@
 
 <div class="sheet-backdrop" id="sheet-backdrop">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-    <h2 id="sheet-title">Task intervals</h2>
+    <h2 id="sheet-title">Settings</h2>
     <div class="sheet-sub">How often each task should be done.</div>
     <div id="settings-rows" style="display:flex; flex-direction:column; gap:12px;"></div>
+    <h2>Google Sheet</h2>
+    <label class="field">Web app URL<input class="text-input" id="sync-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label class="field">Passcode<input class="text-input" id="sync-token" type="password" autocomplete="off"></label>
     <div class="sheet-error" id="sheet-error" role="alert"></div>
     <div class="sheet-actions">
       <button type="button" id="reset-intervals">Reset</button>
@@ -470,16 +519,25 @@
     testKit: '<path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M7 3h4v11a2 2 0 0 1-4 0V3ZM6 3h6M7 9h4M15.5 4.5h4M15.5 9h4M15.5 13.5h4M15.5 18h4"/>'
   };
 
+  ICONS.cartridgeCheck = '<path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8 3h8v3H8V3ZM7 6h10v13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V6ZM9.5 13.5l1.8 1.8 3.2-3.4"/>';
+  ICONS.filterSwap = '<path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M4 8h14l-3-3M20 16H6l3 3"/>';
+  ICONS.mineralFloat = '<path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8 10a4 4 0 0 1 8 0v3H8v-3ZM3 16c1.5-1.4 3-1.4 4.500 0s3 1.400 4.500 0 3-1.400 4.500 0 3 1.400 4.500 0M12 3v3"/>';
+  const NOTE_PATH = '<path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"/>';
+
   const CAL_PATH = '<path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 3v3M16 3v3M4.5 9.5h15M5.5 6h13A1.5 1.5 0 0 1 20 7.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19V7.5A1.5 1.5 0 0 1 5.5 6Z"/>';
 
+  // Intervals here are defaults; once connected, the sheet's "Next" formulas win.
   const TASKS = [
-    { key: 'filterClean', name: 'Clean filter', interval: 7, intervalLabel: 'Every 7 days', defaultDaysAgo: 3 },
-    { key: 'chemCheck', name: 'Check chemical balance', interval: 3, intervalLabel: 'Every 3 days', defaultDaysAgo: 1 },
-    { key: 'shock', name: 'Shock treatment', interval: 7, intervalLabel: 'Every 7 days', defaultDaysAgo: 9 },
-    { key: 'waterChange', name: 'Change water', interval: 120, intervalLabel: 'Every ~4 months', defaultDaysAgo: 132 },
-    { key: 'filterReplace', name: 'Replace filter cartridge', interval: 120, intervalLabel: 'Every ~4 months', defaultDaysAgo: 96 },
-    { key: 'soakFilters', name: 'Soak filters', interval: 30, intervalLabel: 'Every 30 days', defaultDaysAgo: 12 },
-    { key: 'testKit', name: 'Test Kit Analysis', interval: 14, intervalLabel: 'Every 2 weeks', defaultDaysAgo: 6 }
+    { key: 'chemCheck', name: 'Check chemical balance', interval: 4 },
+    { key: 'filterClean', name: 'Clean filter', interval: 7 },
+    { key: 'shock', name: 'Shock treatment', interval: 14 },
+    { key: 'testKit', name: 'Test Kit Analysis', interval: 14 },
+    { key: 'cartridgeCheck', name: 'Cartridge check/change', interval: 21 },
+    { key: 'soakFilters', name: 'Soak filters', interval: 28 },
+    { key: 'filterSwap', name: 'Filter swap', interval: 28 },
+    { key: 'mineralFloat', name: 'Mineral float', interval: 90 },
+    { key: 'waterChange', name: 'Change water', interval: 120 },
+    { key: 'filterReplace', name: 'Replace filter cartridge', interval: 120 }
   ];
 
   const STORAGE_KEY = 'spa-care:last-done:v1';
@@ -495,12 +553,6 @@
   } catch (e) {}
   const pad = (n) => String(n).padStart(2, '0');
   const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-  function minusDays(days) {
-    const d = new Date();
-    d.setDate(d.getDate() - days);
-    return fmt(d);
-  }
 
   function daysSince(dateStr) {
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -525,16 +577,114 @@
     const raw = CAN_PERSIST ? localStorage.getItem(STORAGE_KEY) : null;
     done = raw ? JSON.parse(raw) : {};
   } catch (e) { done = {}; }
-  TASKS.forEach((t) => { if (!done[t.key]) done[t.key] = minusDays(t.defaultDaysAgo); });
 
   function persist() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(done)); } catch (e) {}
   }
-  // Save seeded dates right away so untouched tasks age normally instead of
-  // being re-seeded relative to "today" on every launch.
-  persist();
+  // ---- Google Sheet sync -------------------------------------------------
+  // The sheet is the source of truth. Changes queue locally and are sent when
+  // there is a connection; the reply replaces local data.
+  const SYNC_KEY = 'spa-care:sync:v1';
+  const QUEUE_KEY = 'spa-care:queue:v1';
+  const EXTRA_KEY = 'spa-care:sheet:v1';
+  const WATER_OPTIONS = ['Perfect', 'Fine', 'Light Foam', 'Cloudy', 'Foamy', 'Cloudy & Foamy', 'Bad'];
+
+  function load(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; }
+  }
+  function save(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
+
+  let sync = load(SYNC_KEY, { url: '', token: '' });
+  let queue = load(QUEUE_KEY, []);
+  let extra = load(EXTRA_KEY, { water: '', notes: {}, gfi: null });
+  let syncing = false;
+  let syncError = '';
+  let inFlight = [];
+
+  const connected = () => Boolean(sync.url && sync.token);
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  function send(op) {
+    if (!connected()) return;
+    queue.push(op);
+    save(QUEUE_KEY, queue);
+    flush();
+  }
+
+  async function flush() {
+    if (!connected() || syncing) return;
+    syncing = true;
+    syncError = '';
+    showSyncStatus();
+    const batch = queue.slice();
+    inFlight = batch.map((o) => o.id);
+    let again = false;
+    try {
+      // text/plain keeps this a "simple" request; Apps Script can't answer a CORS preflight.
+      const res = await fetch(sync.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ token: sync.token, ops: batch })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error === 'passcode' ? 'Wrong passcode. Check Settings.' : 'Sheet error: ' + data.error);
+      queue = queue.filter((o) => !inFlight.includes(o.id));
+      save(QUEUE_KEY, queue);
+      if (queue.length) again = true;
+      else applyState(data);
+    } catch (e) {
+      syncError = /passcode|Sheet error/.test(e.message) ? e.message : 'Can’t reach the sheet. Changes are saved and will retry.';
+    }
+    syncing = false;
+    inFlight = [];
+    showSyncStatus();
+    if (again) flush();
+  }
+
+  function applyState(data) {
+    done = {};
+    extra = { water: data.water, notes: {}, gfi: data.gfi };
+    TASKS.forEach((t) => {
+      const row = data.tasks[t.key];
+      if (!row) return;
+      if (row.date) done[t.key] = row.date;
+      t.interval = row.interval;
+      extra.notes[t.key] = { note: row.note, water: row.water };
+    });
+    persist();
+    save(EXTRA_KEY, extra);
+    save(INTERVALS_KEY, Object.fromEntries(TASKS.map((t) => [t.key, t.interval])));
+    requestRender();
+  }
+
+  // Re-rendering would destroy an open date picker or dropdown (see iOS notes).
+  let renderPending = false;
+  const busy = () => document.activeElement && document.activeElement.matches('input[type="date"], select');
+  function requestRender() {
+    if (busy()) { renderPending = true; return; }
+    renderPending = false;
+    render();
+  }
+  document.addEventListener('focusout', () => {
+    if (renderPending) setTimeout(requestRender, 50);
+  });
+
+  function showSyncStatus() {
+    const el = document.getElementById('storage-note');
+    if (!CAN_PERSIST) el.textContent = 'This browser is blocking local storage, so changes here won’t be saved.';
+    else if (!connected()) el.textContent = 'Saved in this browser only. Add your sheet in Settings.';
+    else if (syncError) el.textContent = syncError;
+    else if (syncing) el.textContent = 'Syncing with your sheet…';
+    else if (queue.length) el.textContent = queue.length + ' change(s) waiting to sync.';
+    else el.textContent = 'Synced with your Google Sheet.';
+  }
 
   function statusFor(daysAgo, interval) {
+    if (daysAgo === null) {
+      return { label: 'Not logged yet', bigNum: '–', bigUnit: 'no date', tintBg: 'oklch(95% 0.012 220)', tintFg: 'oklch(46% 0.035 220)', key: 'new' };
+    }
     const left = Math.round(interval - daysAgo);
     if (left < 0) {
       return { label: 'Overdue ' + (-left) + 'd', bigNum: String(-left), bigUnit: 'days over', tintBg: 'oklch(94% 0.045 30)', tintFg: 'oklch(45% 0.15 30)', key: 'overdue' };
@@ -549,6 +699,7 @@
   }
 
   function lastDoneText(dateStr, daysAgo) {
+    if (daysAgo === null) return 'Tap done, or pick the last date';
     if (daysAgo === 0) return 'Done today';
     const [y, m, d] = dateStr.split('-').map(Number);
     const disp = new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -559,13 +710,13 @@
     const today = fmt(new Date());
     return TASKS.map((t) => {
       const dateStr = done[t.key];
-      const daysAgo = daysSince(dateStr);
+      const daysAgo = dateStr ? daysSince(dateStr) : null;
       const st = statusFor(daysAgo, t.interval);
       return {
         task: t,
         status: st,
-        daysLeft: t.interval - daysAgo,
-        ratio: daysAgo / t.interval,
+        daysLeft: daysAgo === null ? 0 : t.interval - daysAgo,
+        ratio: daysAgo === null ? 1 : daysAgo / t.interval,
         meta: lastDoneText(dateStr, daysAgo),
         today
       };
@@ -592,17 +743,27 @@
   function setDone(key, dateStr, what) {
     if (!dateStr) return;
     const task = TASKS.find((t) => t.key === key);
-    undoState = { key, prev: done[key] };
+    const id = newId();
+    undoState = { key, prev: done[key], id };
     done[key] = dateStr;
     persist();
+    send({ type: 'done', id, key, date: dateStr });
     render();
     showToast(task.name + ' · ' + what);
   }
 
   document.getElementById('undo-btn').addEventListener('click', () => {
     if (!undoState) return;
-    done[undoState.key] = undoState.prev;
+    const { key, prev, id } = undoState;
+    if (prev) done[key] = prev; else delete done[key];
     persist();
+    if (queue.some((o) => o.id === id) && !inFlight.includes(id)) {
+      queue = queue.filter((o) => o.id !== id);   // never sent, just drop it
+      save(QUEUE_KEY, queue);
+      showSyncStatus();
+    } else {
+      send({ type: 'undo', id: newId(), target: id });
+    }
     hideToast();
     clearTimeout(undoTimer);
     render();
@@ -617,11 +778,13 @@
     input.type = 'date';
     input.max = today;
     input.value = done[key] || today;
+    const initial = input.value;
     // iOS fires 'change' while the wheel spins (and on open), and re-rendering
     // detaches the picker. Commit only once the picker closes.
     const commit = () => {
       const v = input.value;
-      if (v && v !== done[key]) setTimeout(() => setDone(key, v, 'date updated'), 0);
+      // Compare with the pre-filled value so just closing the picker logs nothing.
+      if (v && v !== initial) setTimeout(() => setDone(key, v, 'date updated'), 0);
     };
     input.addEventListener('blur', commit);
     input.addEventListener('change', () => {
@@ -660,6 +823,7 @@
     btn.addEventListener('click', () => setDone(t.key, item.today, 'marked done today'));
     actions.appendChild(btn);
     actions.appendChild(datePicker(t.key, item.today));
+    if (connected()) actions.appendChild(noteButton(t, 'hero-note-btn'));
     heroEl.appendChild(actions);
   }
 
@@ -677,7 +841,11 @@
           <svg viewBox="0 0 24 24" fill="none">${ICONS[t.key]}</svg>
         </div>
       `;
-      top.appendChild(datePicker(t.key, i.today));
+      const tools = document.createElement('div');
+      tools.className = 'tile-tools';
+      if (connected()) tools.appendChild(noteButton(t, 'note-btn'));
+      tools.appendChild(datePicker(t.key, i.today));
+      top.appendChild(tools);
       tile.appendChild(top);
 
       const titles = document.createElement('div');
@@ -700,7 +868,95 @@
     });
   }
 
+  // ---- notes, water, GFI -------------------------------------------------
+  const noteBackdrop = document.getElementById('note-backdrop');
+  const noteWater = document.getElementById('note-water');
+  const noteText = document.getElementById('note-text');
+  const waterSelect = document.getElementById('water-select');
+  let noteKey = null;
+
+  function fillOptions(select, value) {
+    select.innerHTML = '';
+    const list = ['', ...WATER_OPTIONS];
+    if (value && !list.includes(value)) list.push(value);
+    list.forEach((v) => select.add(new Option(v || '—', v)));
+    select.value = value || '';
+  }
+
+  function noteButton(task, className) {
+    const saved = extra.notes[task.key] || {};
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = className;
+    btn.setAttribute('aria-label', 'Notes for ' + task.name);
+    if (saved.note) btn.dataset.has = '1';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none">' + NOTE_PATH + '</svg>';
+    btn.addEventListener('click', () => {
+      noteKey = task.key;
+      document.getElementById('note-title').textContent = task.name;
+      fillOptions(noteWater, saved.water);
+      noteText.value = saved.note || '';
+      noteBackdrop.setAttribute('data-open', '1');
+    });
+    return btn;
+  }
+
+  const closeNote = () => noteBackdrop.removeAttribute('data-open');
+  document.getElementById('note-cancel').addEventListener('click', closeNote);
+  noteBackdrop.addEventListener('click', (e) => { if (e.target === noteBackdrop) closeNote(); });
+  document.getElementById('note-save').addEventListener('click', () => {
+    const entry = { water: noteWater.value, note: noteText.value.trim() };
+    extra.notes[noteKey] = entry;
+    save(EXTRA_KEY, extra);
+    send({ type: 'note', id: newId(), key: noteKey, ...entry });
+    closeNote();
+    render();
+  });
+
+  waterSelect.addEventListener('change', () => {
+    extra.water = waterSelect.value;
+    save(EXTRA_KEY, extra);
+    send({ type: 'water', id: newId(), value: waterSelect.value });
+    waterSelect.blur();
+  });
+
+  function renderExtras() {
+    const box = document.getElementById('extras');
+    box.hidden = !connected();
+    if (box.hidden) return;
+    fillOptions(waterSelect, extra.water);
+    const gfi = extra.gfi || {};
+    const when = gfi.date
+      ? new Date(gfi.date + 'T00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      : 'None logged';
+    document.getElementById('gfi-sub').textContent = gfi.note ? when + ' · ' + gfi.note : when;
+
+    const wrap = document.createElement('label');
+    wrap.className = 'date-picker';
+    wrap.setAttribute('aria-label', 'Log a GFI trip');
+    wrap.innerHTML = '<svg viewBox="0 0 24 24" fill="none">' + CAL_PATH + '</svg>';
+    const input = document.createElement('input');
+    input.type = 'date';
+    input.max = fmt(new Date());
+    input.value = gfi.date || input.max;
+    const initial = input.value;
+    const commit = () => {
+      const v = input.value;
+      if (!v || v === initial || (extra.gfi && extra.gfi.date === v)) return;
+      extra.gfi = { date: v, note: gfi.note || '' };
+      save(EXTRA_KEY, extra);
+      send({ type: 'gfi', id: newId(), date: v });
+      setTimeout(render, 0);
+    };
+    input.addEventListener('blur', commit);
+    input.addEventListener('change', () => { if (document.activeElement !== input) commit(); });
+    wrap.appendChild(input);
+    document.getElementById('gfi-picker').replaceChildren(wrap);
+  }
+
   function render() {
+    renderExtras();
+    showSyncStatus();
     const items = computed();
     renderHero(items[0]);
     renderGrid(items.slice(1).sort((a, b) => a.daysLeft - b.daysLeft));
@@ -711,17 +967,17 @@
     if (overdue) parts.push(overdue + ' overdue');
     if (dueToday) parts.push(dueToday + ' due today');
     if (soon) parts.push(soon + ' due soon');
+    const unlogged = items.filter((i) => i.status.key === 'new').length;
+    if (unlogged) parts.push(unlogged + ' not logged');
     document.getElementById('count-line').textContent = parts.length ? parts.join(' · ') : 'All on track';
   }
 
   document.getElementById('date-line').textContent = new Date().toLocaleDateString('en-US', {
     weekday: 'short', month: 'short', day: 'numeric'
   });
-  document.getElementById('storage-note').textContent = CAN_PERSIST
-    ? 'Saved automatically in this browser.'
-    : 'This browser is blocking local storage, so changes here won’t be saved.';
-
   render();
+  flush();
+  window.addEventListener('online', flush);
 
   const backdrop = document.getElementById('sheet-backdrop');
   const rowsEl = document.getElementById('settings-rows');
@@ -730,6 +986,8 @@
   function openSettings() {
     rowsEl.innerHTML = '';
     errEl.textContent = '';
+    document.getElementById('sync-url').value = sync.url;
+    document.getElementById('sync-token').value = sync.token;
     TASKS.forEach((t) => {
       const row = document.createElement('label');
       row.className = 'setting-row';
@@ -763,17 +1021,33 @@
       }
       next[input.dataset.key] = n;
     }
+    const url = document.getElementById('sync-url').value.trim();
+    const token = document.getElementById('sync-token').value.trim();
+    if (url && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) {
+      errEl.textContent = 'The web app URL starts with https://script.google.com and ends in /exec.';
+      return;
+    }
+    const changed = {};
+    TASKS.forEach((t) => { if (t.interval !== next[t.key]) changed[t.key] = next[t.key]; });
     TASKS.forEach((t) => { t.interval = next[t.key]; });
+    const reconnect = url !== sync.url || token !== sync.token;
+    sync = { url, token };
+    save(SYNC_KEY, sync);
     try { localStorage.setItem(INTERVALS_KEY, JSON.stringify(next)); } catch (e) {}
     closeSettings();
+    // On a new connection the sheet's values come in first, so nothing is pushed.
+    if (!reconnect && Object.keys(changed).length) send({ type: 'intervals', id: newId(), intervals: changed });
     render();
+    flush();
   });
 
   // A Home Screen app stays alive in the background; refresh when reopened so
   // the date and day counts roll over at midnight.
   let renderedOn = fmt(new Date());
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || fmt(new Date()) === renderedOn) return;
+    if (document.visibilityState !== 'visible') return;
+    flush();   // pick up edits made in the sheet
+    if (fmt(new Date()) === renderedOn) return;
     renderedOn = fmt(new Date());
     document.getElementById('date-line').textContent = new Date().toLocaleDateString('en-US', {
       weekday: 'short', month: 'short', day: 'numeric'
