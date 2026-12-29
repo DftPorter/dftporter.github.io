@@ -60,7 +60,7 @@
     transition: transform .35s cubic-bezier(.16, 1, .3, 1);
   }
   .phone img { display: block; width: 100%; height: auto; border-radius: 30px; }
-  .app:hover .phone { transform: translateY(-10px); }
+  a.app:hover .phone { transform: translateY(-10px); }
   .app:hover .open svg { transform: translate(3px, -3px); }
   .app:focus-visible { outline: 4px solid var(--ink); outline-offset: -10px; }
   .home:focus-visible, footer a:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 4px; }
@@ -103,6 +103,7 @@
 <script>
 {
   // To add an app: drop a 780×1560 screenshot in shots/ and add a line here.
+  // noLink: true shows the tile without opening the app.
   const apps = [
     { slug: 'fallcast', name: 'Fallcast', field: '#a9cdf5', ink: '#0d1b2c',
       text: 'Rain, sleet and snow for the next 72 hours: when it starts, how hard it falls and how much adds up.' },
@@ -110,7 +111,7 @@
       text: 'Finds a fair place to meet, using real drive times so nobody gets stuck with the long trip.' },
     { slug: 'tides', name: 'Tides', field: '#123a78', ink: '#ffffff',
       text: 'Tides, wind, waves and water temperature for Cape May, Ocean City and Wildwood Crest.' },
-    { slug: 'chores', name: 'Chore Quest', field: '#ffd15c', ink: '#231a05',
+    { slug: 'chores', name: 'Chore Quest', noLink: true, field: '#ffd15c', ink: '#231a05',
       text: 'Turns made beds and trash day into streaks, levels and allowance the kids can watch grow.' },
     { slug: 'scores', name: 'The Score', field: '#c4283a', ink: '#ffffff',
       text: 'Every Philadelphia team on one screen, with scores, what’s next and the latest headlines.' },
@@ -123,12 +124,12 @@
   ];
   const arrow = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 10 10 2M3.5 2H10v6.5"/></svg>';
   document.getElementById('apps').innerHTML = apps.map((a, i) => `
-    <a class="app" href="https://dftporter.github.io/${a.slug}/" style="--field:${a.field};--ink:${a.ink}">
+    <${a.noLink ? 'div' : `a href="https://dftporter.github.io/${a.slug}/"`} class="app" style="--field:${a.field};--ink:${a.ink}">
       <div class="inner">
-        <div class="text"><h2>${a.name}</h2><p>${a.text}</p><span class="open">Open app${arrow}</span></div>
+        <div class="text"><h2>${a.name}</h2><p>${a.text}</p>${a.noLink ? '' : `<span class="open">Open app${arrow}</span>`}</div>
         <div class="phone"><img src="shots/${a.slug}.webp" width="780" height="1560" alt="${a.name} on a phone"${i > 1 ? ' loading="lazy"' : ''}></div>
       </div>
-    </a>`).join('');
+    </${a.noLink ? 'div' : 'a'}>`).join('');
 }
 </script>
 <noscript><p style="padding:0 5vw 40px">Turn on JavaScript to see the apps.</p></noscript>
