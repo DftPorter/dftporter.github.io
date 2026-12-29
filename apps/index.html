@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apps by Tim Allen</title>
+<meta name="description" content="Eight small web apps for weather, tides, chores, countdowns, scores and more. Open any of them in your browser.">
+<meta name="theme-color" content="#121316">
+<meta property="og:title" content="Apps by Tim Allen">
+<meta property="og:description" content="Eight small web apps for weather, tides, chores, countdowns, scores and more.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://dftporter.github.io/apps/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..800&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; --dark: #121316; --cobalt: #7b93ff; --gutter: max(5vw, 20px); }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+  body {
+    background: var(--dark); color: #fff;
+    font: 17px/1.5 'Archivo', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; overflow-x: clip;
+  }
+  a { color: inherit; }
+  h1, h2 { font-weight: 800; font-variation-settings: 'wdth' 125; line-height: 1; letter-spacing: -.02em; }
+  p { text-wrap: pretty; }
+
+  header { padding: 28px var(--gutter) clamp(32px, 4vw, 56px); }
+  .home { display: inline-block; padding-block: 10px; font-weight: 600; text-underline-offset: 4px; }
+  .intro {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: clamp(28px, 4.5vw, 56px) 48px; margin-top: clamp(28px, 5vw, 72px);
+  }
+  h1 { font-size: clamp(72px, 15vw, 208px); line-height: .8; letter-spacing: -.045em; color: var(--cobalt); margin-left: -.04em; }
+  .intro p { max-width: 25em; font-size: clamp(18px, 1.6vw, 21px); color: #d5d6db; }
+
+  /* Tiles: flat colour fields, edge to edge, alternating wide and narrow */
+  main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .app {
+    grid-column: span 7; container-type: inline-size;
+    background: var(--field); color: var(--ink); text-decoration: none; overflow: hidden;
+  }
+  .app:nth-child(4n+2), .app:nth-child(4n+3) { grid-column: span 5; }
+  .inner {
+    display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 44%); gap: 24px;
+    height: clamp(440px, 40vw, 580px); padding: clamp(28px, 3.4vw, 52px) var(--gutter) 0 clamp(24px, 3.4vw, 52px);
+  }
+  .app:nth-child(odd) .inner { padding-left: var(--gutter); }
+  .app:nth-child(even) .inner { padding-right: var(--gutter); }
+  .app:nth-child(odd) .inner { padding-right: clamp(24px, 3.4vw, 52px); }
+  .text { display: flex; flex-direction: column; align-items: flex-start; padding-bottom: clamp(28px, 3.4vw, 52px); }
+  h2 { font-size: clamp(30px, 7.4cqw, 52px); }
+  .text p { margin-top: 16px; max-width: 24em; }
+  .open { margin-top: auto; font-weight: 700; border-bottom: 2px solid; padding-bottom: 2px; }
+  .open svg { width: .8em; height: .8em; margin-left: .35em; transition: transform .25s; }
+  .phone {
+    justify-self: center; width: 100%; max-width: 290px; align-self: start;
+    background: #0b0b0d; padding: 8px; border-radius: 38px;
+    box-shadow: 0 0 0 1px #ffffff2e inset, 18px 22px 0 #00000026;
+    transition: transform .35s cubic-bezier(.16, 1, .3, 1);
+  }
+  .phone img { display: block; width: 100%; height: auto; border-radius: 30px; }
+  .app:hover .phone { transform: translateY(-10px); }
+  .app:hover .open svg { transform: translate(3px, -3px); }
+  .app:focus-visible { outline: 4px solid var(--ink); outline-offset: -10px; }
+  .home:focus-visible, footer a:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 4px; }
+
+  @container (max-width: 500px) {
+    .inner { gap: 16px; }
+    .phone { border-radius: 28px; padding: 6px; }
+    .phone img { border-radius: 22px; }
+  }
+  @media (max-width: 860px) {
+    .app, .app:nth-child(n) { grid-column: 1 / -1; }
+    .app:nth-child(n) .inner { height: clamp(380px, 62vw, 500px); padding-inline: var(--gutter); }
+  }
+
+  footer {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px;
+    padding: 36px var(--gutter); color: #b9bbc3; font-size: 15px;
+  }
+  footer a { text-underline-offset: 4px; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="https://dftporter.github.io/">Tim Allen</a>
+  <div class="intro">
+    <h1>Apps</h1>
+    <p>Eight small web apps, each built to do one job well. They all run in the browser, on your phone or your desktop.</p>
+  </div>
+</header>
+
+<main id="apps"></main>
+
+<footer>
+  <span>Chore Quest, The Score, T-Minus and Spa Care are shown with sample data.</span>
+  <a href="https://dftporter.github.io/">See Tim’s portfolio</a>
+</footer>
+
+<script>
+{
+  // To add an app: drop a 780×1560 screenshot in shots/ and add a line here.
+  const apps = [
+    { slug: 'fallcast', name: 'Fallcast', field: '#a9cdf5', ink: '#0d1b2c',
+      text: 'Rain, sleet and snow for the next 72 hours: when it starts, how hard it falls and how much adds up.' },
+    { slug: 'halfway', name: 'Halfway', field: '#ff6a45', ink: '#1b1006',
+      text: 'Finds a fair place to meet, using real drive times so nobody gets stuck with the long trip.' },
+    { slug: 'tides', name: 'Tides', field: '#123a78', ink: '#ffffff',
+      text: 'Tides, wind, waves and water temperature for Cape May, Ocean City and Wildwood Crest.' },
+    { slug: 'chores', name: 'Chore Quest', field: '#ffd15c', ink: '#231a05',
+      text: 'Turns made beds and trash day into streaks, levels and allowance the kids can watch grow.' },
+    { slug: 'scores', name: 'The Score', field: '#c4283a', ink: '#ffffff',
+      text: 'Every Philadelphia team on one screen, with scores, what’s next and the latest headlines.' },
+    { slug: 'mtracker', name: 'Dead Drop', field: '#c8f400', ink: '#11140a',
+      text: 'A run log for Marathon. Tracks exfil rate, contracts and eliminations, season by season.' },
+    { slug: 'tminus', name: 'T-Minus', field: '#4a5be0', ink: '#ffffff',
+      text: 'Countdowns as progress bars, from the end of the work day to the start of vacation.' },
+    { slug: 'tub', name: 'Spa Care', field: '#8fd9dc', ink: '#062a30',
+      text: 'Keeps a hot tub on schedule: what’s due, what’s done and when to change the water.' }
+  ];
+  const arrow = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 10 10 2M3.5 2H10v6.5"/></svg>';
+  document.getElementById('apps').innerHTML = apps.map((a, i) => `
+    <a class="app" href="https://dftporter.github.io/${a.slug}/" style="--field:${a.field};--ink:${a.ink}">
+      <div class="inner">
+        <div class="text"><h2>${a.name}</h2><p>${a.text}</p><span class="open">Open app${arrow}</span></div>
+        <div class="phone"><img src="shots/${a.slug}.webp" width="780" height="1560" alt="${a.name} on a phone"${i > 1 ? ' loading="lazy"' : ''}></div>
+      </div>
+    </a>`).join('');
+}
+</script>
+<noscript><p style="padding:0 5vw 40px">Turn on JavaScript to see the apps.</p></noscript>
+</body>
+</html>
