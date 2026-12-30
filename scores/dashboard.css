@@ -1,0 +1,232 @@
+/* One family. Archivo's width axis gives the scores their condensed cut, so
+   numerals and text belong together. Color is left to team logos and live games. */
+:root{--bg:#101214;--text:#f3f4f5;--muted:#a0a5ad;--line:#292d32;--hover:#181b1e;--pad:40px;color-scheme:dark;}
+@media(prefers-color-scheme:light){:root{--bg:#fff;--text:#14171a;--muted:#5d646d;--line:#e1e4e7;--hover:#f5f6f7;color-scheme:light;}}
+*{margin:0;padding:0;box-sizing:border-box;}
+[hidden]{display:none !important;}
+body{background:var(--bg);color:var(--text);font:400 16px/1.4 'Archivo',system-ui,sans-serif;-webkit-font-smoothing:antialiased;}
+a{color:inherit;text-decoration:none;}
+:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:4px;}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;}
+.num{font-stretch:68%;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;line-height:1;white-space:nowrap;}
+
+.top{display:flex;align-items:center;justify-content:space-between;gap:20px;max-width:1280px;margin:0 auto;padding:20px var(--pad);}
+.top h1,.top .brand{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700;letter-spacing:-.015em;}
+.top img{width:28px;height:28px;border-radius:7px;}
+.top nav{display:flex;gap:4px;margin-right:-14px;}
+.top nav a{padding:10px 14px;font-weight:500;color:var(--muted);}
+.top nav a:hover,.top nav a[aria-current]{color:var(--text);}
+.top nav a[aria-current]{font-weight:700;}
+#notice{max-width:1280px;margin:0 auto;padding:0 var(--pad) 14px;color:var(--muted);font-size:15px;}
+
+/* ── Now: the only place team color fills the page ── */
+.live{--us:var(--us-dark);--them:var(--them-dark);}
+@media(prefers-color-scheme:light){.live{--us:var(--us-light);--them:var(--them-light);}}
+.live + .live{margin-top:20px;}
+.band{position:relative;overflow:hidden;color:#fff;background:var(--left);}
+.band::before{content:'';position:absolute;inset:0;background:var(--right);
+  clip-path:polygon(calc(50% + 60px) 0,100% 0,100% 100%,calc(50% - 60px) 100%);}
+.mark{position:absolute;top:50%;width:clamp(150px,27vw,400px);aspect-ratio:1;transform:translateY(-50%);}
+.mark img{width:100%;height:100%;object-fit:contain;}
+.mark.l{left:-5.5vw;}
+.mark.r{right:-5.5vw;}
+.score{position:relative;display:grid;column-gap:16px;grid-template-columns:minmax(0,1fr) clamp(126px,16vw,210px) minmax(0,1fr);align-items:center;
+  max-width:1280px;height:clamp(230px,28vw,380px);margin:0 auto;padding:0 var(--pad);}
+.side{display:flex;flex-direction:column;gap:12px;}
+.side:first-child{align-items:flex-end;text-align:right;}
+.side b{font-size:clamp(17px,1.7vw,23px);font-weight:600;letter-spacing:-.01em;line-height:1.15;}
+.side .num{font-size:clamp(70px,13vw,180px);line-height:.8;}
+.side .behind{opacity:.74;}
+.side small{font-size:15px;font-weight:500;min-height:21px;}
+/* The clock sits on the page's own color, cut to the angle of the split. */
+.plate{justify-self:center;min-width:126px;max-width:100%;padding:14px 26px 16px;text-align:center;font-size:15px;font-weight:600;
+  background:var(--bg);color:var(--text);clip-path:polygon(22px 0,100% 0,calc(100% - 22px) 100%,0 100%);}
+.plate span{display:block;}
+.plate .num{display:block;margin:3px 0 2px;font-size:clamp(30px,3.2vw,44px);}
+.plate .words{font-size:clamp(22px,2.3vw,30px);white-space:normal;}
+.live.flash .side .num{animation:score .7s ease-out;}
+@keyframes score{0%{transform:scale(1.09)}100%{transform:none}}
+
+.under{max-width:1280px;margin:0 auto;padding:18px var(--pad) 0;}
+/* Period lines are drawn behind both kinds of chart. */
+.lead,.marks{position:relative;height:64px;
+  background:linear-gradient(var(--line),var(--line)) 0 50%/100% 1px no-repeat,
+    linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/calc(100%/var(--n)) 100%;}
+.lead svg{display:block;width:100%;height:32px;overflow:hidden;}
+.ours{fill:var(--us);background:var(--us);}
+.theirs{fill:var(--them);background:var(--them);}
+.lead svg{background:none;}
+.marks i{position:absolute;width:7px;}
+.marks .ours{bottom:50%;}
+.marks .theirs{top:50%;}
+.periods{display:grid;grid-template-columns:repeat(var(--n),1fr);margin-top:7px;font-size:14px;color:var(--muted);}
+.facts{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:12px;font-size:15px;color:var(--muted);}
+.facts b{color:var(--text);font-weight:700;}
+
+@media(prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important;}}
+
+/* ── Games ── */
+.page{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:72px;max-width:1280px;margin:0 auto;padding:28px var(--pad) 48px;}
+section + section{margin-top:44px;}
+h2{font-size:16px;font-weight:700;letter-spacing:-.005em;padding-bottom:10px;border-bottom:1px solid var(--line);}
+.game{border-bottom:1px solid var(--line);}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto 12px;align-items:center;gap:16px;width:100%;padding:14px 0;
+  background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;}
+@media(hover:hover){.row:hover{background:var(--hover);box-shadow:-12px 0 var(--hover),12px 0 var(--hover);}}
+.logos{display:flex;}
+.logos img{width:34px;height:34px;object-fit:contain;}
+.logos picture + picture{margin-left:6px;}
+.who b,.who small{display:block;}
+.who b{font-weight:600;font-size:18px;line-height:1.25;letter-spacing:-.01em;}
+.who small{margin-top:2px;font-size:14px;color:var(--muted);}
+.when{text-align:right;}
+.when .num{display:block;font-size:28px;}
+.when small{display:block;margin-top:3px;font-size:14px;color:var(--muted);}
+.lost .when .num{color:var(--muted);}
+/* Both sizes in Next share one text edge. */
+.next .logos{min-width:118px;}
+.next:not(.today) .row{gap:22px;}
+/* Today's games outrank everything else on a quiet page. */
+.today .row{padding:24px 0;gap:22px;}
+.today .logos img{width:56px;height:56px;}
+.today .who b{font-size:clamp(21px,2.3vw,30px);letter-spacing:-.022em;line-height:1.12;}
+.today .who small{font-size:15px;margin-top:5px;}
+.today .when .num{font-size:clamp(34px,3.8vw,50px);}
+.chev{width:12px;height:12px;color:var(--muted);transition:transform .18s;}
+.row[aria-expanded=true] .chev{transform:rotate(180deg);}
+
+/* ── Opened row ── */
+.panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:24px 40px;padding:6px 0 26px;font-size:15px;}
+.panel h3{font-size:14px;font-weight:600;color:var(--muted);margin-bottom:6px;}
+.panel ul{list-style:none;}
+.panel li{display:flex;justify-content:space-between;gap:14px;padding:5px 0;}
+.panel li > :last-child:not(:first-child){text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums;}
+.panel .plays li{justify-content:flex-start;}
+.panel .plays li > :first-child{flex:0 0 74px;color:var(--muted);}
+.panel .plays li > :last-child:not(:first-child){text-align:left;flex:1 1 0;}
+.panel .wide{grid-column:1/-1;}
+.panel table{border-collapse:collapse;font-variant-numeric:tabular-nums;}
+.panel th,.panel td{padding:5px 0 5px 20px;text-align:right;font-weight:400;}
+.panel th:first-child{padding-left:0;text-align:left;}
+.panel thead th{color:var(--muted);font-size:14px;}
+.panel td:last-child{font-weight:700;}
+.panel .scroll{overflow-x:auto;}
+.panel a:hover,#news a:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;}
+.muted,.empty{color:var(--muted);}
+.empty{padding:18px 0;}
+
+/* ── Headlines, footer ── */
+#news a{display:block;padding:13px 0;border-bottom:1px solid var(--line);}
+#news b{display:block;font-weight:500;line-height:1.35;text-wrap:pretty;}
+#news small{display:block;margin-top:4px;font-size:14px;color:var(--muted);}
+footer{display:flex;flex-wrap:wrap;gap:6px 24px;max-width:1280px;margin:0 auto;padding:0 var(--pad) 36px;font-size:14px;color:var(--muted);}
+footer a{text-decoration:underline;text-underline-offset:3px;}
+footer a:hover{color:var(--text);}
+
+@media(max-width:760px){.band .mark{width:120px;}}
+@media(max-width:940px){.page{grid-template-columns:1fr;gap:44px;}}
+@media(max-width:560px){
+  :root{--pad:16px;}
+  .top{padding-top:10px;padding-bottom:8px;}
+  .top nav a{padding:12px 10px;}
+  .top nav{margin-right:-10px;}
+  .page{padding-top:12px;}
+  section + section{margin-top:24px;}
+  .next .logos{min-width:0;}
+  .next:not(.today) .row{gap:12px;}
+  .next:not(.today) .logos picture + picture{display:none;}
+  .row{gap:12px;padding:10px 0;}
+  .logos img{width:30px;height:30px;}
+  .who b{font-size:16px;}
+  .when .num{font-size:24px;}
+  .today .row{gap:12px;padding:12px 0;}
+  .today .logos{flex-direction:column;gap:4px;}
+  .today .logos img{width:30px;height:30px;}
+  .today .logos picture + picture{margin:0;}
+  .today .who b{font-size:20px;}
+  .today .when .num{font-size:30px;}
+  .band::before{clip-path:polygon(calc(50% + 48px) 0,100% 0,100% 100%,calc(50% - 48px) 100%);}
+  .score{column-gap:0;grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);height:280px;align-items:end;padding-bottom:18px;}
+  .band .mark{top:70px;width:124px;}
+  .mark.l{left:-14px;}
+  .mark.r{right:-14px;}
+  .side,.side:first-child{align-items:center;text-align:center;gap:7px;}
+  .side .num{font-size:21vw;}
+  .side small{font-size:13px;white-space:nowrap;}
+  .plate{min-width:92px;padding:9px 13px 10px;margin-bottom:30px;font-size:13px;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);}
+  .plate .num{font-size:25px;}
+  .plate .words{font-size:18px;}
+  .lead,.marks{height:52px;}
+  .lead svg{height:26px;}
+  .marks i{width:5px;}
+  .facts{flex-direction:column;}
+  footer a{padding:8px 0;}
+}
+
+/* ── NFL and NBA pages ── */
+.side .abbr{display:none;}
+.title{max-width:1280px;margin:0 auto;padding:16px var(--pad) 22px;}
+.title h1{font-size:clamp(28px,3.4vw,44px);font-weight:700;letter-spacing:-.025em;line-height:1.05;}
+.league{max-width:1280px;margin:0 auto;padding:28px var(--pad) 48px;}
+.minis{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:1280px;margin:0 auto;padding:0 var(--pad);}
+.live + .minis{margin-top:12px;}
+.minis .live + .live{margin-top:0;}
+/* An odd one out takes the full row instead of leaving a hole. */
+.minis .live:first-child:nth-last-child(odd){grid-column:1/-1;}
+.mini .score{height:136px;grid-template-columns:minmax(0,1fr) 112px minmax(0,1fr);column-gap:10px;align-items:center;padding:0 20px;}
+.mini .band::before{clip-path:polygon(calc(50% + 24px) 0,100% 0,100% 100%,calc(50% - 24px) 100%);}
+.mini .band .mark{top:50%;width:116px;}
+.mini .mark.l{left:-32px;}
+.mini .mark.r{right:-32px;}
+.mini .side{align-items:flex-start;text-align:left;gap:6px;}
+.mini .side:first-child{align-items:flex-end;text-align:right;}
+.mini .side b{font-size:16px;}
+.mini .side .num{font-size:52px;}
+.mini .side small{font-size:14px;min-height:0;max-width:calc(100% - 66px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mini{container-type:inline-size;}
+/* Too narrow for a scorer's name beside the logo; possession still shows. */
+@container(max-width:560px){.mini .side small:not(.ball){display:none;}}
+.mini .plate{min-width:104px;margin:0;padding:9px 16px 10px;font-size:14px;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);}
+.mini .plate .num{font-size:27px;}
+.mini .plate .words{font-size:19px;}
+
+.matches{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:48px;}
+.match{display:flex;align-items:center;gap:20px;padding:14px 0;border-bottom:1px solid var(--line);}
+.teams{flex:1;min-width:0;display:grid;gap:6px;}
+.team{display:flex;align-items:center;gap:10px;}
+.team img{display:block;width:28px;height:28px;object-fit:contain;}
+.team b{font-weight:600;font-size:17px;letter-spacing:-.01em;white-space:nowrap;}
+.team small{font-size:14px;color:var(--muted);white-space:nowrap;}
+.team .num{margin-left:auto;font-size:26px;}
+.beat b,.beat .num{color:var(--muted);}
+.beat b{font-weight:500;}
+.match .when{flex-shrink:0;}
+/* Philly's game leads its day at full width. */
+.ours-first{grid-column:1/-1;padding:22px 0;}
+.ours-first .teams{gap:10px;}
+.ours-first .team{gap:16px;}
+.ours-first .team img{width:44px;height:44px;}
+.ours-first .team b{font-size:clamp(21px,2.3vw,28px);letter-spacing:-.02em;}
+.ours-first .team small{font-size:15px;}
+.ours-first .num{font-size:clamp(32px,3.6vw,46px);}
+.byes{margin-top:28px;font-size:15px;color:var(--muted);}
+@media(max-width:1080px){.matches{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px;}}
+@media(max-width:1080px){.minis{grid-template-columns:1fr;}}
+@media(max-width:640px){.matches{grid-template-columns:1fr;}}
+@media(max-width:560px){
+  .title{padding-top:10px;padding-bottom:14px;}
+  .league{padding-top:16px;}
+  .match{padding:11px 0;}
+  .ours-first{padding:14px 0;}
+  .ours-first .team{gap:12px;}
+  .ours-first .team img{width:34px;height:34px;}
+  .mini .full{display:none;}
+  .mini .side small.ball{max-width:none;font-size:13px;}
+  .mini .abbr{display:inline;}
+  .mini .score{height:104px;grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);column-gap:6px;padding:0 12px;}
+  .mini .side .num{font-size:46px;}
+  .mini .band .mark{top:50%;width:76px;}
+  .mini .mark.l{left:-26px;}
+  .mini .mark.r{right:-26px;}
+  .mini .plate{min-width:92px;padding:8px 13px 9px;font-size:13px;}
+}

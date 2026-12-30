@@ -4,71 +4,45 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>The Score</title>
-<!-- Paints the right background immediately, before base.css/light.css finish
-     downloading — otherwise the browser's default white shows through on every
-     load/reload (a flash before the real stylesheet takes over). Kept in sync
-     with the --bg values below and the theme-color metas above. -->
-<style>html,body{background:#08090d}
-@media(prefers-color-scheme:light){html,body{background:#f5f3ef}}</style>
+<style>html,body{background:#101214}@media(prefers-color-scheme:light){html,body{background:#fff}}</style>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="The Score">
-<meta name="theme-color" content="#08090d" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f5f3ef" media="(prefers-color-scheme: light)">
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Barlow+Condensed:wght@300;400;600;700;900&family=Bebas+Neue&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="base.css">
-<link rel="stylesheet" href="light.css" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101214" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
-<header>
-  <div class="wordmark">
-    <img src="icon.png" alt="" aria-hidden="true">
-    <h1>THE SCORE</h1>
-    <span>Philadelphia</span>
-  </div>
-  <div class="header-right">
-    <div class="status">
-      <span class="dot" id="status-dot" aria-hidden="true"></span>
-      <span id="update-time">Fetching scores…</span>
-    </div>
-    <div class="status">
-      <span style="color:var(--muted)">Next refresh</span>
-      <span id="countdown">5:00</span>
-    </div>
-    <button class="refresh-btn" id="refresh-btn" onclick="fetchScores()" aria-label="Refresh scores">
-      <span class="spin" aria-hidden="true">&#8635;</span> Refresh
-    </button>
-  </div>
+<header class="top">
+  <h1><img src="icon-192.png" alt="">The Score</h1>
+  <nav aria-label="Scoreboards">
+    <a href="index.html" aria-current="page">Philly</a>
+    <a href="nfl-week.html">NFL</a>
+    <a href="nba-day.html">NBA</a>
+  </nav>
 </header>
 
-<div id="error-banner" role="alert"><div id="error-banner-inner"></div></div>
-<div id="a11y-status" aria-live="polite" aria-atomic="true" class="sr-only"></div>
+<p id="notice" role="status" hidden></p>
+<div id="now"></div>
 
-<div id="hero-slot"></div>
-<main id="cards-container" aria-label="Team scores"></main>
-<div id="collapse-slot"></div>
-<section class="wire" id="wire" aria-label="News wire">
-  <div class="wire-label">Wire</div>
-  <div class="wire-grid" id="wire-grid"><div class="wire-loading">Loading headlines…</div></div>
-  <button type="button" class="wire-nav" id="wire-prev" aria-label="Previous headlines" disabled>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 6l-6 6 6 6"/></svg>
-  </button>
-  <button type="button" class="wire-nav" id="wire-next" aria-label="Next headlines">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 6l6 6-6 6"/></svg>
-  </button>
-</section>
+<div class="page">
+  <main id="games"><p class="empty">Loading scores…</p></main>
+  <aside id="news" aria-label="Headlines"></aside>
+</div>
 
 <footer>
-  Live data via ESPN &nbsp;·&nbsp;
-  <a href="nfl-week.html">NFL Week</a> &nbsp;·&nbsp;
-  <a href="nba-day.html">NBA Today</a> &nbsp;·&nbsp;
+  <span id="updated"></span>
+  <span>Live data via ESPN</span>
   <a href="https://linktr.ee/daftporter" target="_blank" rel="noopener" aria-label="daftporter on Linktree (opens in new tab)">linktr.ee/daftporter</a>
   <span id="app-version"></span>
 </footer>
 
+<script src="shared.js"></script>
 <script src="scores.js"></script>
+<script src="dashboard.js"></script>
 </body>
 </html>

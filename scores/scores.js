@@ -31,20 +31,6 @@ function fmtTime(ms){
 // ESPN gives team colors as bare hex. Some are near-black or near-white, which
 // reads as "no color" against the hero's dark ground — fall back to the alternate
 // mark color, then to nothing (hero stays single-color).
-function pickTeamColor(team,useAlt){
-  const lum=hex=>{
-    const n=parseInt(hex,16);
-    return (0.2126*((n>>16)&255)+0.7152*((n>>8)&255)+0.0722*(n&255))/255;
-  };
-  const ok=c=>{
-    if(!c) return null;
-    const h=String(c).replace('#','').trim();
-    if(!/^[0-9a-f]{6}$/i.test(h)) return null;
-    const l=lum(h);
-    return (l>0.06&&l<0.9) ? '#'+h : null;
-  };
-  return useAlt ? ok(team?.alternateColor) : (ok(team?.color)||ok(team?.alternateColor)||null);
-}
 
 function fmtNextShort(ms,isHome,oppAbbr){
   const d=new Date(ms), now=new Date();
@@ -62,15 +48,6 @@ function parseScore(s){
   if(s==null) return 0;
   if(typeof s==='object') return s.value??(parseInt(s.displayValue)||0);
   return parseInt(s)||0;
-}
-async function espnFetch(url){
-  const ctrl=new AbortController();
-  const t=setTimeout(()=>ctrl.abort(),8000);
-  try{
-    const r=await fetch(url,{signal:ctrl.signal});
-    if(!r.ok) throw new Error('ESPN '+r.status);
-    return r.json();
-  } finally{ clearTimeout(t); }
 }
 
 function parseEvent(ev, teamId, path){
@@ -246,55 +223,50 @@ async function fetchMlsRecords(){
 }
 fetchMlsRecords();
 
-async function fetchScoringPlays(path,eventId,teamId){
-  const d=await espnFetch('https://site.api.espn.com/apis/site/v2/sports/'+path+'/summary?event='+eventId);
-  const ord=n=>n===1?'1st':n===2?'2nd':n===3?'3rd':n+'th';
-  const truncate=s=>s.length>72?s.slice(0,71).trimEnd()+'…':s;
-  // Drop trailing officiating/review sentences, but never split on abbreviations
-  // like "Jr." or "St." — sentence ends only where the next word is capitalized
-  // and the preceding token isn't a known abbreviation.
-  const ABBR=/(?:^|\s)(?:[A-Z]|Jr|Sr|St|Mr|Mrs|Ms|Dr|No)\.$/;
-  const firstSentence=s=>{
-    const parts=String(s||'').split(/(?<=[.!?])\s+(?=[A-Z0-9])/);
-    let out=parts[0]||'';
-    for(let i=1;i<parts.length;i++){
-      if(!ABBR.test(out)) break;
-      out+=' '+parts[i];
-    }
-    return out.trim();
-  };
-
-  if(path.startsWith('soccer')){
-    const raw=(d?.keyEvents||[]).filter(e=>/goal/i.test(e.type?.text||e.shortText||''));
-    return raw.map(p=>{
-      const tid=p.team?.id;
-      const min=p.clock?.displayValue?p.clock.displayValue.replace(/^0/,''):'';
-      return { side:String(tid)===String(teamId)?'us':'opp', label:min?min+"'":'Goal', text:truncate((p.text||p.shortText||'').trim()) };
-    }).filter(p=>p.text);
-  }
-
-  const raw=path.startsWith('baseball')
-    ? (d?.plays||[]).filter(p=>p.scoringPlay)
-    : (d?.scoringPlays||[]);
-  return raw.map(p=>{
-    const tid=p.team?.id;
-    const isUs=String(tid)===String(teamId);
-    let label;
-    if(path.startsWith('baseball')){
-      const half=p.period?.type==='Bottom'?'Bot':'Top';
-      label=half+' '+ord(p.period?.number||1);
-    } else if(path.startsWith('hockey')){
-      const per=p.period?.number||1;
-      label=per<=3?ord(per)+' Period':(per===4?'OT':'SO');
-    } else if(path.startsWith('football')){
-      const per=p.period?.number||1;
-      label=per<=4?ord(per)+' Qtr':'OT';
-    } else {
-      label=ord(p.period?.number||1);
-    }
-    return { side:isUs?'us':'opp', label, text:truncate(firstSentence(p.text)||p.text||'') };
-  }).filter(p=>p.text);
+// ── Scoring timeline ──
+// Every score in a game, placed on the game clock, in one shape for all sports.
+// Positions count periods: 2.5 is halfway through the third.
+const REGULATION={NBA:4,NFL:4,NHL:3,MLB:9,MLS:2};
+const ordinal=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
+const sportOf=path=>Object.values(TEAMS).find(t=>t.path===path).sport;
+function clockMinutes(c){ const [m,s]=String(c||'0').split(':'); return s===undefined?(+m||0)/60:(+m||0)+(+s||0)/60; }
+function clockPosition(sport,period,clock,half){
+  const p=period||1, inside=x=>p-1+Math.max(0,Math.min(1,x));
+  if(sport==='MLB') return p-1+(half==='Bottom'?.5:0);
+  if(sport==='MLS') return inside((clock/60-(p-1)*45)/45);
+  const mins=clockMinutes(clock);
+  if(sport==='NHL') return inside(mins/(p<=3?20:5));               // plays count up
+  return inside(1-mins/(p<=4?(sport==='NBA'?12:15):(sport==='NBA'?5:10)));
 }
+function parseTimeline(sum,path,teamId){
+  const sport=sportOf(path), comp=sum.header?.competitions?.[0]||{};
+  const home=(comp.competitors||[]).find(c=>c.homeAway==='home');
+  const isHome=String(home?.team?.id||home?.id)===String(teamId);
+  // ESPN lists shootout attempts as scoring plays, but they aren't goals.
+  const shootout=p=>sport==='NHL'&&p.period?.displayValue==='SO';
+  const raw=sport==='NFL'?sum.scoringPlays||[]
+    :(sport==='MLS'?sum.keyEvents:sum.plays||[])?.filter(p=>p.scoringPlay&&!p.shootout&&!shootout(p))||[];
+  let us=0, them=0;
+  const scores=raw.map(p=>{
+    const n=p.period?.number||1, was=[us,them];
+    if(p.homeScore!=null&&p.awayScore!=null){ us=isHome?p.homeScore:p.awayScore; them=isHome?p.awayScore:p.homeScore; }
+    else if(String(p.team?.id)===String(teamId)) us++; else them++;
+    const clock=p.clock?.displayValue||'';
+    return { at:clockPosition(sport,n,sport==='MLS'?p.clock?.value||0:clock,p.period?.type),
+      us, them, ours:us-was[0], theirs:them-was[1],
+      label:sport==='MLB'?(p.period?.type==='Bottom'?'Bot ':'Top ')+ordinal(n):sport==='MLS'?clock
+        :(n>REGULATION[sport]?'OT':ordinal(n))+' '+clock,
+      // Soccer text opens by restating the score; the page already shows it.
+      text:String(p.text||'').replace(/^Goal!\s.*?\d+,\s.*?\s\d+\.\s*/,'').trim() };
+  });
+  const st=comp.status||{}, inShootout=sport==='NHL'&&/SO|shootout/i.test(st.type?.shortDetail||'');
+  const period=inShootout?4:st.period||1;
+  const periods=Math.max(REGULATION[sport],period,...scores.map(x=>Math.ceil(x.at)));
+  const last=scores.length?scores[scores.length-1].at:0;
+  const now=st.type?.completed?periods:['NBA','NFL'].includes(sport)?Math.max(last,clockPosition(sport,period,st.displayClock)):last;
+  return {sport,scores,periods,now};
+}
+const fetchSummary=(path,eventId)=>espnFetch('https://site.api.espn.com/apis/site/v2/sports/'+path+'/summary?event='+eventId);
 
 async function fetchTeamData(key){
   const {path,teamId}=TEAMS[key];
@@ -471,10 +443,9 @@ async function fetchTeamData(key){
     form=outcomes.slice(0,5).reverse();   // oldest → most recent
   }
 
-  let scoringPlays=null;
-  const trackedPlaySports=['baseball/mlb','hockey/nhl','football/nfl','soccer/usa.1'];
-  if(trackedPlaySports.includes(path)&&featured?.eventId&&(fs==='live'||fs==='starting'||(featured.completed&&(now-featured.dateMs)<4*60*60*1000))){
-    scoringPlays=await fetchScoringPlays(path,featured.eventId,teamId).catch(()=>null);
+  let timeline=null;
+  if(fs==='live'&&featured.eventId){
+    timeline=await fetchSummary(path,featured.eventId).then(d=>parseTimeline(d,path,teamId)).catch(()=>null);
   }
 
   const completedDateMs=lastCompleted?.dateMs||0;
@@ -514,7 +485,7 @@ async function fetchTeamData(key){
       oppLeader: featured.oppLeader||null,
       phiRecord: showRecords?(soccerPhiRecord||featured.phiRecord||phiRecordFallback||null):null,
       oppRecord: showRecords?(soccerOppRecord||featured.oppRecord||oppRecordFallback||null):null,
-      scoringPlays,
+      timeline,
     }:null,
     lastResult,
     nextGame:nextGame&&fs!=='starting'&&fs!=='live'
@@ -544,11 +515,6 @@ let newsCache={items:[],byTeam:{},fetchedAt:0};
 const NEWS_TTL=5*60*1000;
 // rss2json gives "2026-10-21 03:30:05" (UTC, no zone); feedrapp gives full ISO.
 function parseRssDate(str){ if(!str) return 0; const s=str.replace(' ','T'); return new Date(/Z|[+-]\d\d:?\d\d$/.test(s)?s:s+'Z').getTime()||0; }
-function escHtml(s){ const d=document.createElement('div'); d.textContent=String(s||''); return d.innerHTML; }
-function fmtPlayoffNote(note){
-  if(!note) return 'Playoffs';
-  return note.replace(/^\s*(NBA|NFL|NHL|MLB|MLS|WNBA)\s+/i,'').replace(/\s*-\s*/g,' · ').trim();
-}
 function safeUrl(s){ try{ const u=new URL(s); return (u.protocol==='https:'||u.protocol==='http:') ? s : '#'; }catch(e){ return '#'; } }
 function timeAgo(dateStr){
   const diff=Date.now()-parseRssDate(dateStr);
@@ -593,10 +559,10 @@ async function fetchNews(){
 // ── Snapshot cache (paint last known state instantly on cold open) ──
 const SNAPSHOT_TTL=12*60*60*1000;
 function saveSnapshot(sorted,newsItems,t){
-  // Scoring plays are live-game state — never restore them from cache, or a cold
-  // open can paint yesterday's plays under today's score for a beat.
-  const clean=sorted.map(e=>e.data?.featured?.scoringPlays
-    ?{...e,data:{...e.data,featured:{...e.data.featured,scoringPlays:null}}}
+  // The timeline is live-game state: never restore it from cache, or a cold open
+  // can paint old plays under a new score for a beat.
+  const clean=sorted.map(e=>e.data?.featured?.timeline
+    ?{...e,data:{...e.data,featured:{...e.data.featured,timeline:null}}}
     :e);
   try{ localStorage.setItem('snapshot',JSON.stringify({ts:Date.now(),time:t,sorted:clean,newsItems})); }catch(e){}
 }
@@ -621,101 +587,11 @@ function paintSnapshot(){
   }catch(e){ return false; }
 }
 
-// ── Rendering ──
-const _cardData={};
-
-let hasPaint=false;
-function showSkeletons(){
-  document.getElementById('cards-container').innerHTML=TEAM_ORDER.map(()=>
-    '<div class="sk-card"><div class="sk" style="width:55%;height:22px"></div><div class="sk" style="width:70%;height:11px"></div>'
-    +'<div class="sk" style="width:45%;height:40px"></div><div class="sk" style="width:80%"></div></div>').join('');
-}
-let lastOkTime=null;
-function setStatus(state,text){
-  document.getElementById('status-dot').className='dot'+(state!=='ok'?' '+state:'');
-  document.getElementById('update-time').textContent=text;
-  const a11y=document.getElementById('a11y-status');
-  if(a11y&&state==='ok') a11y.textContent=text;
-}
-function showError(msg){ document.getElementById('error-banner').style.display='block'; document.getElementById('error-banner-inner').textContent='⚠ '+msg; }
-function hideError(){ document.getElementById('error-banner').style.display='none'; }
-
+let hasPaint=false, lastOkTime=null;
 function daysUntil(ms){
   if(!ms) return null;
   const d=Math.ceil((ms-Date.now())/86400000);
   return d>0?d:null;
-}
-
-function renderHero(key,data){
-  const t=TEAMS[key], f=data.featured;
-  const isCountdown=data.featuredStatus==='upcoming';
-  const isFinal=data.featuredStatus==='final';
-  const phiS=f.phiScore??0, oppS=f.oppScore??0;
-  const phiLeads=phiS>oppS, oppLeads=oppS>phiS;
-  const lift=cls=>t.liftLogo?cls+' lift':cls;
-  const plays=f.scoringPlays||[];
-  const usPlays=plays.filter(p=>p.side==='us').slice(-1);
-  const oppPlays=plays.filter(p=>p.side==='opp').slice(-1);
-  const timeoutDots=n=>'<div class="hero-timeouts">'+[0,1,2].map(i=>'<span class="hero-timeout-dot'+(i<n?' on':'')+'"></span>').join('')+'</div>';
-  const leaderLine=l=>l?'<div class="hero-leader"><span class="hero-leader-name">'+escHtml(l.name)+'</span><b>'+escHtml(l.pts)+'</b></div>':'';
-  const phiSide='<div class="hero-side">'
-    +'<div class="'+lift('hero-wm')+'" style="background-image:url('+t.logo+')"></div>'
-    +'<div class="hero-abbr">PHI'+(f.phiHasBall?'<span class="hero-ball" title="Philadelphia has the ball"></span>':'')+'</div>'
-    +(isCountdown?'':'<div class="hero-score'+(phiLeads?' leading':'')+'" id="hero-phi-score-'+key+'">'+phiS+'</div>')
-    +(isCountdown?'':leaderLine(f.phiLeader))
-    +(f.phiRecord?'<div class="hero-record">'+escHtml(f.phiRecord)+'</div>':'')
-    +(f.phiTimeouts!=null?timeoutDots(f.phiTimeouts):'')
-    +'</div>';
-  const oppSide='<div class="hero-side">'
-    +(f.oppLogo?'<div class="hero-wm opp" style="background-image:url('+f.oppLogo+')"></div>':'')
-    +'<div class="hero-abbr">'+escHtml(f.oppAbbr)+(f.oppHasBall?'<span class="hero-ball" title="'+escHtml(f.oppAbbr)+' has the ball"></span>':'')+'</div>'
-    +(isCountdown?'':'<div class="hero-score'+(oppLeads?' leading':'')+'">'+oppS+'</div>')
-    +(isCountdown?'':leaderLine(f.oppLeader))
-    +(f.oppRecord?'<div class="hero-record">'+escHtml(f.oppRecord)+'</div>':'')
-    +(f.oppTimeouts!=null?timeoutDots(f.oppTimeouts):'')
-    +'</div>';
-  const vs=isCountdown
-    ?'<div class="hero-vs hero-vs-countdown"><div class="hero-countdown" id="hero-countdown-'+key+'">--:--</div><span>Starts in</span></div>'
-    :'<div class="hero-vs"><div class="hero-rule"></div><span>AT</span><div class="hero-rule"></div></div>';
-  const kickerText=t.sport+' · '+t.name+(isCountdown?' starting soon':data.featuredStatus==='starting'?' starting':isFinal?' final':' live')
-    +(f.isPlayoff?' · '+fmtPlayoffNote(f.gameNote):'');
-  const broadcast=[f.broadcast,f.venue].filter(Boolean).join(' · ');
-  const situationText=[f.situation,f.possession].filter(Boolean).join(' · ');
-  const redZoneBadge=f.isRedZone?'<div class="hero-redzone">Red Zone</div>':'';
-  const tickerItems=[
-    ...usPlays.map(p=>'<span class="hero-ticker-item"><b class="hero-ticker-us">PHI</b> '+escHtml(p.label)+' — '+escHtml(p.text)+'</span>'),
-    ...oppPlays.map(p=>'<span class="hero-ticker-item"><b>'+escHtml(f.oppAbbr)+'</b> '+escHtml(p.label)+' — '+escHtml(p.text)+'</span>'),
-  ];
-  const scoringTicker=tickerItems.length?'<div class="hero-ticker">'+tickerItems.join('<span class="hero-ticker-sep">·</span>')+'</div>':'';
-  const heroOppColor = f ? (f.oppColor||f.oppColorAlt||null) : null;
-  // The diagonal split doubles as a lead indicator: each team's share of the hero
-  // tracks its share of the score. Smoothed (+1 each) so 1–0 isn't a shutout of
-  // the frame, and clamped to 34–66% so the seam can never cross either score
-  // column — a trailing team's own digits must never sit on the winner's color.
-  // No score yet, or a tie, sits at 50/50.
-  let splitPct = 50;
-  if(f && typeof f.phiScore==='number' && typeof f.oppScore==='number' && (f.phiScore||f.oppScore)){
-    const leftScore  = f.isHome ? f.oppScore : f.phiScore;
-    const rightScore = f.isHome ? f.phiScore : f.oppScore;
-    const share=(leftScore+1)/(leftScore+rightScore+2);
-    splitPct=Math.round(Math.max(.34,Math.min(.66,share))*100);
-  }
-  return '<section class="hero'+(f&&f.isHome?' home':'')+'" id="hero-'+key+'" data-team="'+key+'" style="--team-color:'+t.color+(heroOppColor?';--opp-color:'+heroOppColor+';--split:'+splitPct+'%':'')+'">'
-    +'<div class="hero-top">'
-      +'<div class="hero-kicker">'+(isFinal?'':'<span class="dot" aria-hidden="true"></span>')+'<span>'+escHtml(kickerText)+'</span></div>'
-      +(broadcast?'<div class="hero-broadcast">'+escHtml(broadcast)+'</div>':'')
-    +'</div>'
-    +'<div class="hero-grid">'+(f.isHome?oppSide+vs+phiSide:phiSide+vs+oppSide)+'</div>'
-    +'<div class="hero-foot">'
-      +'<div class="hero-foot-row"><div class="hero-clock">'+escHtml(f.note||'')+'</div></div>'
-      +((situationText||redZoneBadge)?'<div class="hero-foot-row">'
-        +(situationText?'<div class="hero-situation">'+escHtml(situationText)+'</div>':'')
-        +(situationText&&redZoneBadge?'<div class="sep"></div>':'')
-        +redZoneBadge
-      +'</div>':'')
-    +'</div>'
-    +scoringTicker
-  +'</section>';
 }
 
 // Same calendar day as targetMs, local time, and no earlier than 6am.
@@ -730,338 +606,9 @@ function heroWindowOk(featuredDateMs,path){
   if(diff<=60*60*1000&&diff>-30*60*1000) return true;
   return path==='football/nfl'&&isGameDayMorning(featuredDateMs);
 }
-// Keep a just-finished game full-width for a while after the final whistle,
-// rather than dropping straight back to a plain card the instant it ends.
-// ESPN never tells us when a game actually ENDED — completedDateMs is the
-// kickoff/tipoff time — so instead of tracking "when we first observed this
-// as final" (which resets to "just now" on every page reload, showing every
-// final as freshly-ended right after a refresh), estimate the final whistle
-// as kickoff + a typical game length for the sport, then stay large for a
-// further buffer on top of that. It's an estimate — a game that runs long
-// (overtime, rain delay) can still get cut off early — but it's stable
-// across reloads, which matters more here than exact precision.
-const AVG_GAME_DURATION_MS={
-  NFL: 195*60*1000, // ~3h15m
-  NBA: 135*60*1000, // ~2h15m
-  NHL: 140*60*1000, // ~2h20m
-  MLB: 165*60*1000, // ~2h45m (post pitch-clock)
-  MLS: 120*60*1000, // ~2h (90 min + stoppage + halftime)
-};
-const HERO_STAY_BUFFER_MS=2*60*60*1000; // stay large for 2 hours past the estimated final whistle
-function estimatedFinalMs(sport,kickoffMs){
-  return kickoffMs+(AVG_GAME_DURATION_MS[sport]||150*60*1000);
-}
-function heroFinalWindowOk(sport,kickoffMs){
-  return !!kickoffMs && Date.now()<=estimatedFinalMs(sport,kickoffMs)+HERO_STAY_BUFFER_MS;
-}
-function soonText(ms){
-  const min=Math.round((ms-Date.now())/60000);
-  if(min<=0) return 'Starting now';
-  if(min===1) return 'In 1 min';
-  return 'In '+min+' min';
-}
-function nextBadge(data){
-  const ms=data.nextGameDateMs, left=ms-Date.now();
-  if(ms&&left>-30*60*1000&&left<=60*60*1000)
-    return '<span class="soon-badge" data-start="'+ms+'">'+soonText(ms)+'</span>';
-  return data.nextGameToday?'<span class="today-badge">Today</span>':'';
-}
-function tickSoonBadges(){
-  document.querySelectorAll('.soon-badge').forEach(el=>{
-    const ms=+el.dataset.start;
-    if(ms-Date.now()>60*60*1000||ms-Date.now()<-30*60*1000){ el.remove(); return; }
-    const txt=soonText(ms);
-    if(el.textContent!==txt) el.textContent=txt;
-  });
-}
-
-function renderCard(key,data){
-  const t=TEAMS[key];
-  const off=data.featuredStatus==='offseason';
-  // In season but yet to play: the next game IS the season opener, so it gets the
-  // same days-out countdown the between-seasons cards use rather than a flat
-  // "no games played" line.
-  const opener=!off&&!data.lastResult&&!!data.nextGameDateMs;
-  const days=(off||opener)?daysUntil(data.nextGameDateMs):null;
-  const soon=(off||opener)&&days!=null&&days<=30;
-
-  const meta=off
-    ? '<span class="card-offlabel">Off-season</span>'
-    : '<span class="card-record">'+escHtml(data.teamRecord||'—')+'</span>'
-      +(data.standing?'<span class="card-place">'+escHtml(data.standing)+'</span>':'');
-  const pillText=off?null:(data.nextGameIsPlayoff?'Playoffs':data.isPreseason?'Preseason':null);
-  const pill=pillText?'<span class="pill">'+escHtml(pillText)+'</span>'
-    :(!off&&data.form&&data.form.length
-      ?'<span class="form" role="img" aria-label="Last '+data.form.length+' results, oldest first: '+data.form.map(o=>o==='W'?'win':o==='L'?'loss':'draw').join(', ')+'" title="Last '+data.form.length+': '+data.form.join(' ')+'">'
-        +data.form.map((o,i)=>'<i class="f'+o.toLowerCase()+(i===data.form.length-1?' cur':'')+'"></i>').join('')
-        +'</span>'
-      :'');
-
-  const g0=data.lastResult;
-  const fresh=!off&&!!g0&&(Date.now()-(g0.dateMs||0))<=2*60*60*1000;
-  const aged=!off&&!!g0&&(Date.now()-(g0.dateMs||0))>48*60*60*1000;
-  let body;
-  if(off){
-    body=days
-      ? '<div class="card-count"><b>'+days+'</b><span>days out</span></div>'
-      : '<div class="card-count"><span style="padding-bottom:0">'+escHtml(data.offseasonNote||'Between seasons')+'</span></div>';
-  } else {
-    const g=data.lastResult;
-    if(g){
-      const r=g.phiScore>g.oppScore?{c:'w',l:'W'}:g.phiScore<g.oppScore?{c:'l',l:'L'}:{c:'d',l:'D'};
-      body='<div class="card-scoreline'+(aged?' aged':'')+'"><div class="card-score">'+g.phiScore+'–'+g.oppScore+'</div>'
-        +'<div class="card-result '+r.c+'">'+r.l+'</div></div>'
-        +'<div class="card-last">Last · '+(g.home?'vs ':'@ ')+escHtml(g.opp)+' · '+escHtml(g.date)+'</div>';
-    } else {
-      body=days
-        ? '<div class="card-count"><b>'+days+'</b><span>days out</span></div>'
-        : '<div class="card-count"><span style="padding-bottom:0">No games played yet</span></div>';
-    }
-  }
-
-  const footLabel=(off||opener)?'Opens':'Next';
-  const cadenceMs=(t.cadenceDays||1.5)*24*60*60*1000;
-  // An unusually long gap to the next game (bye, international break, etc.).
-  // Not surfaced as a badge — it only keeps the card from reading as idle.
-  const longGap=!off&&!!data.lastResult&&!!data.nextGameDateMs
-    &&(data.nextGameDateMs-(data.lastResult.dateMs||0))>cadenceMs*1.6;
-  const footText=off
-    ? (data.nextGame||data.offseasonNote||'TBD')
-    : (data.nextGame?data.nextGame+nextBadge(data):'Schedule TBD');
-
-  // In season but nothing happening: last game is old (relative to how often
-  // this team plays) and nothing is imminent — a scheduled gap still counts as "on".
-  const nextMs=data.nextGameDateMs||0;
-  const idle=!off && !longGap && data.featuredStatus!=='live' && data.featuredStatus!=='starting'
-    && !data.nextGameToday
-    && !!data.lastResult && (Date.now()-(data.lastResult.dateMs||0))>cadenceMs*1.4
-    && !(nextMs && nextMs-Date.now()<=60*60*1000);
-
-  return '<article class="card'+(off?' off':'')+(soon?' soon':'')+(idle?' idle':'')+(fresh?' fresh':'')+(aged?' stale':'')+'" data-team="'+key+'" style="--team-color:'+t.color+'">'
-    +'<div class="card-wm'+(t.liftLogo?' lift':'')+'" style="background-image:url('+t.logo+')"></div>'
-    +'<div class="card-spine"></div>'
-    +'<div class="card-head"><div class="card-name">'+escHtml(t.name)+'</div><div class="card-sport">'+t.sport+'</div></div>'
-    +'<div class="card-meta"><div class="card-meta-text">'+meta+'</div>'+pill+'</div>'
-    +'<div class="card-body">'+body+'</div>'
-    +'<div class="card-foot"><span class="card-foot-label">'+footLabel+'</span>'
-      +'<span class="card-foot-text">'+footText+'</span></div>'
-  +'</article>';
-}
-
-function renderCollapse(entries){
-  const rows=entries.map(({key,data})=>{
-    const t=TEAMS[key];
-    const days=daysUntil(data.nextGameDateMs);
-    const opener=data.nextGame||data.offseasonNote||'Schedule TBD';
-    return '<div class="collapse-row" style="--team-color:'+t.color+'">'
-      +'<span class="cdot"></span>'
-      +'<span class="cname">'+escHtml(t.name)+'</span>'
-      +'<span class="csport">'+t.sport+'</span>'
-      +'<span class="cspacer"></span>'
-      +(days?'<span class="cdays">'+days+'d</span>':'')
-      +'<span class="copen">'+escHtml(opener)+'</span>'
-    +'</div>';
-  }).join('');
-  return '<section class="collapse">'
-    +'<div class="collapse-head"><b>Off-season</b><span>'+entries.length+' teams waiting</span></div>'
-    +'<div class="collapse-rows">'+rows+'</div>'
-  +'</section>';
-}
-
-async function retryNews(){
-  document.getElementById('wire-grid').innerHTML='<div class="wire-loading">Loading headlines…</div>';
-  newsCache.fetchedAt=0; newsFailed=false;
-  renderWire(await fetchNews());
-}
-let wireAutoTimer=null;
-function initWireNav(){
-  const grid=document.getElementById('wire-grid'), prev=document.getElementById('wire-prev'), next=document.getElementById('wire-next');
-  if(!grid||!prev||!next) return;
-  const step=()=>grid.querySelector('.wire-item')?.getBoundingClientRect().width||240;
-  const atEnd=()=>grid.scrollLeft>=grid.scrollWidth-grid.clientWidth-2;
-  const update=()=>{
-    prev.disabled=grid.scrollLeft<=2;
-    next.disabled=atEnd();
-  };
-  const smoothTo=(target,ms)=>{
-    const start=grid.scrollLeft, dist=target-start, t0=performance.now();
-    const ease=x=>1-Math.pow(1-x,3);
-    const tick=now=>{
-      const p=Math.min(1,(now-t0)/ms);
-      grid.scrollLeft=start+dist*ease(p);
-      if(p<1) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  };
-  const advance=()=>{
-    if(atEnd()) smoothTo(0,1400);
-    else smoothTo(grid.scrollLeft+step(),1400);
-  };
-  prev.onclick=()=>{ stopAuto(); smoothTo(Math.max(0,grid.scrollLeft-step()),1400); };
-  next.onclick=()=>{ stopAuto(); smoothTo(grid.scrollLeft+step(),1400); };
-  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const stopAuto=()=>{ clearInterval(wireAutoTimer); wireAutoTimer=null; };
-  const startAuto=()=>{
-    if(reduced||wireAutoTimer||grid.scrollWidth<=grid.clientWidth+2) return;
-    wireAutoTimer=setInterval(advance,9500);
-  };
-  grid.onscroll=update;
-  grid.addEventListener('mouseenter',stopAuto);
-  grid.addEventListener('mouseleave',startAuto);
-  grid.addEventListener('focusin',stopAuto);
-  grid.addEventListener('focusout',startAuto);
-  document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopAuto(); else startAuto(); });
-  new ResizeObserver(update).observe(grid);
-  update();
-  stopAuto();
-  startAuto();
-}
-function renderWire(items){
-  const grid=document.getElementById('wire-grid');
-  if(!items.length){
-    grid.innerHTML=newsFailed
-      ? '<div class="wire-loading">Headlines unavailable · <button type="button" class="wire-retry" onclick="retryNews()">Retry</button></div>'
-      : '<div class="wire-loading">No headlines right now</div>';
-    return;
-  }
-  requestAnimationFrame(initWireNav);
-  grid.innerHTML=items.map(item=>{
-    const tk=TEAM_LOGO_BY_NAME[item.team], tt=TEAMS[tk];
-    return '<a class="wire-item" style="--tag:'+item.color+'" href="'+safeUrl(item.link)+'" target="_blank" rel="noopener noreferrer">'
-    +(tt?.logo?'<div class="wire-logo" style="background-image:url('+tt.logo+')"></div>':'')
-    +'<div class="wire-item-text">'
-      +'<div class="wire-title">'+escHtml(item.title)+'</div>'
-      +'<div class="wire-meta">'
-        +'<span class="wire-tag" style="--tag:'+item.color+';border-bottom-color:'+item.color+'b3">'+escHtml(item.team)+'</span>'
-        +'<span class="wire-time">'+timeAgo(item.pubDate)+'</span>'
-      +'</div>'
-    +'</div></a>';
-  }).join('');
-}
-
-function renderAll(sorted,newsItems){
-  sorted.forEach(({key,data})=>{ _cardData[key]=data; });
-  const heroEntries=sorted.filter(e=>e.data.featuredStatus==='live'||e.data.featuredStatus==='starting'
-    ||(e.data.featuredStatus==='upcoming'&&e.data.featured&&heroWindowOk(e.data.featuredDateMs,TEAMS[e.key].path))
-    ||(e.data.featuredStatus==='final'&&heroFinalWindowOk(TEAMS[e.key].sport,e.data.completedDateMs)))
-    .sort((a,b)=>{
-      const rank=s=>s.featuredStatus==='live'||s.featuredStatus==='starting'?0:s.featuredStatus==='final'?1:2;
-      const r=rank(a.data)-rank(b.data);
-      // Among finals, the one with the latest estimated final whistle leads —
-      // an estimate, since ESPN gives us no real end time, but stable across
-      // reloads unlike "which one we happened to observe as final most recently".
-      return r||(estimatedFinalMs(TEAMS[b.key].sport,b.data.completedDateMs||0)-estimatedFinalMs(TEAMS[a.key].sport,a.data.completedDateMs||0));
-    });
-  const heroKeys=new Set(heroEntries.map(e=>e.key));
-  const isOpenerCountdown=e=>e.data.featuredStatus==='upcoming'&&!e.data.lastResult;
-  const offEntries=sorted.filter(e=>!heroKeys.has(e.key)&&(e.data.featuredStatus==='offseason'||isOpenerCountdown(e)))
-    .sort((a,b)=>(daysUntil(a.data.nextGameDateMs)||9999)-(daysUntil(b.data.nextGameDateMs)||9999));
-  // Three or more teams between seasons collapse into one strip so the teams
-  // actually playing keep the cards to themselves.
-  const collapse=offEntries.length>=3;
-  const nonOffEntries=sorted.filter(e=>!heroKeys.has(e.key)&&e.data.featuredStatus!=='offseason'&&!isOpenerCountdown(e));
-  const cardEntries=collapse?nonOffEntries:nonOffEntries.concat(offEntries);
-
-  document.getElementById('hero-slot').innerHTML=heroEntries.map(e=>renderHero(e.key,e.data)).join('');
-  fitHeroWatermark();
-  Object.keys(heroCountdownIntervals).forEach(k=>{ if(!heroKeys.has(k)){ clearInterval(heroCountdownIntervals[k]); delete heroCountdownIntervals[k]; } });
-  heroEntries.forEach(e=>{ if(e.data.featuredStatus==='upcoming') startHeroCountdown(e.key,e.data.featuredDateMs); });
-  const main=document.getElementById('cards-container');
-  main.className=heroEntries.length?'':'no-hero';
-  main.innerHTML=cardEntries.map(({key,data})=>renderCard(key,data)).join('');
-  balanceCards();
-  document.getElementById('collapse-slot').innerHTML=collapse?renderCollapse(offEntries):'';
-  renderWire(newsItems);
-}
-
-// ── Balance card rows so the last row is never a lone orphan ──
-function balanceCards(){
-  const main=document.getElementById('cards-container');
-  const n=main.children.length;
-  if(!n) return;
-  const gap=14, minW=232;
-  const cs=getComputedStyle(main);
-  const avail=main.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
-  const fit=Math.max(1,Math.min(n,Math.floor((avail+gap)/(minW+gap))));
-  let cols=Math.ceil(n/Math.ceil(n/fit));
-  while(cols>2&&n%cols===1) cols--;   // never leave a lone card on its own row
-  main.style.setProperty('--cols',cols);
-}
-window.addEventListener('resize',balanceCards);
-window.addEventListener('resize',fitHeroWatermark);
-
-// Size the hero watermarks off the hero-grid's real rendered height, not raw
-// viewport vh — fixed-height chrome (header, hero-top, hero-foot) eats a
-// growing share of short windows, so vh alone overshoots and the mark
-// touches the top edge.
-function fitHeroWatermark(){
-  const grids=document.querySelectorAll('.hero-grid');
-  if(!grids.length) return;
-  // Sized per hero: a countdown hero's grid is much shorter than a live one's,
-  // and one shared value would pin every logo to the smallest hero on screen.
-  grids.forEach(grid=>{
-    const cs=getComputedStyle(grid);
-    const avail=grid.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
-    if(avail<=0) return;
-    const size=Math.max(60,Math.min(460,avail*1.02));
-    const hero=grid.closest('.hero');
-    if(hero) hero.style.setProperty('--wm-size',size+'px');
-  });
-}
-
-// ── Countdown & refresh ──
-let hiddenAt=0;
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){
-    hiddenAt=Date.now();
-    clearInterval(countdownInterval); clearTimeout(refreshTimeout);
-    setStatus('idle',lastOkTime?'Paused · '+lastOkTime:'Paused');
-  } else {
-    // Away long enough that the numbers could have moved — refetch now,
-    // otherwise resume both the clock and the pending refresh where they left off.
-    if(Date.now()-hiddenAt>60*1000){ fetchScores(); }
-    else {
-      const secs=Math.max(1,countdownSeconds);
-      startCountdown(secs);
-      clearTimeout(refreshTimeout);
-      refreshTimeout=setTimeout(()=>fetchScores(true),secs*1000);
-      setStatus('ok',lastOkTime?'Updated '+lastOkTime:'Updated');
-    }
-  }
-});
-
-let countdownSeconds=300, countdownInterval=null, refreshTimeout=null, prevScores={};
-let heroCountdownIntervals={};
-function startHeroCountdown(key,targetMs){
-  clearInterval(heroCountdownIntervals[key]);
-  const el=document.getElementById('hero-countdown-'+key);
-  if(!el) return;
-  const vs=el.closest('.hero-vs');
-  const tick=()=>{
-    const diff=targetMs-Date.now();
-    if(diff<=0){
-      clearInterval(heroCountdownIntervals[key]);
-      // Timer's done but the feed hasn't flipped to live yet — drop the zeroed
-      // clock rather than parking on 00:00 until the next poll.
-      if(vs) vs.classList.add('countdown-done');
-      el.remove();
-      return;
-    }
-    const totalMin=Math.floor(diff/60000), s=Math.floor((diff%60000)/1000);
-    // Game-day countdowns can run for hours (football's full-day window) —
-    // switch to H:MM:SS rather than an unbounded MM:SS once past an hour.
-    if(totalMin>=60){
-      const h=Math.floor(totalMin/60), m=totalMin%60;
-      el.textContent=h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
-    } else {
-      el.textContent=String(totalMin).padStart(2,'0')+':'+String(s).padStart(2,'0');
-    }
-  };
-  tick();
-  if(!document.getElementById('hero-countdown-'+key)) return;
-  heroCountdownIntervals[key]=setInterval(tick,1000);
-}
-
+// ── Polling ──
+// dashboard.js draws: it supplies renderAll(sorted,news) and setStatus(state,text).
+let refreshTimeout=null, refreshAt=0, prevScores={};
 function getRefreshInterval(scores){
   const vals=Object.values(scores);
   const now=Date.now();
@@ -1073,24 +620,10 @@ function getRefreshInterval(scores){
   return 1800;
 }
 
-function startCountdown(seconds){
-  countdownSeconds=seconds;
-  clearInterval(countdownInterval);
-  countdownInterval=setInterval(()=>{
-    countdownSeconds--;
-    if(countdownSeconds<0) countdownSeconds=0;
-    const m=Math.floor(countdownSeconds/60);
-    const s=String(countdownSeconds%60).padStart(2,'0');
-    document.getElementById('countdown').textContent=m+':'+s;
-    if(countdownSeconds%15===0) tickSoonBadges();
-  },1000);
-}
-
-function scheduleNextRefresh(scores){
+function refreshIn(secs){
   clearTimeout(refreshTimeout);
-  const secs=getRefreshInterval(scores);
-  startCountdown(secs);
-  refreshTimeout=setTimeout(()=>fetchScores(true),secs*1000);
+  refreshAt=Date.now()+secs*1000;
+  refreshTimeout=setTimeout(fetchScores,secs*1000);
 }
 
 // ── Startup / recovery retry state ──
@@ -1117,20 +650,16 @@ window.addEventListener('online', () => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
+  if (document.hidden) { clearTimeout(refreshTimeout); return; }
   if (!firstLoadDone) {
     clearTimeout(startupRetryTimer);
     startupRetryCount = 0;
     fetchScores();
-  } else if (Date.now() - lastFetchAt > 60000) {
-    clearTimeout(refreshTimeout);
-    fetchScores(true);
-  }
+  } else if (Date.now() - lastFetchAt > 60000) fetchScores();
+  else refreshIn(Math.max(1, (refreshAt - Date.now()) / 1000));
 });
 
-async function fetchScores(silent=false){
-  const btn=document.getElementById('refresh-btn');
-  if(!silent){ btn.disabled=true; btn.classList.add('spinning'); hideError(); setStatus('loading','Fetching live scores…'); if(!hasPaint) showSkeletons(); }
+async function fetchScores(){
   if(Date.now()-mlsRecordsFetchedAt>MLS_RECORDS_TTL) fetchMlsRecords();
   lastFetchAt=Date.now();
   try{
@@ -1169,12 +698,11 @@ async function fetchScores(silent=false){
     renderAll(sorted,newsItems);
     hasPaint=true;
 
-    // Motion on score change — flash the hero, or the card, whose score moved.
+    // Motion on score change — pulse the live game whose score moved.
     TEAM_ORDER.forEach(k=>{
       const curr=scores[k]?.featured, prev=prevScores[k]?.featured;
       if(curr&&prev&&(curr.phiScore!==prev.phiScore||curr.oppScore!==prev.oppScore)){
-        const el=document.getElementById('hero-'+k)
-          ||document.querySelector('.card[data-team="'+k+'"]');
+        const el=document.getElementById('live-'+k);
         if(el){ el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
       }
     });
@@ -1185,17 +713,15 @@ async function fetchScores(silent=false){
     saveSnapshot(sorted,newsItems,t);
     firstLoadDone=true;
     clearTimeout(startupRetryTimer);
-    scheduleNextRefresh(scores);
+    refreshIn(getRefreshInterval(scores));
   } catch(err){
     console.error(err);
     if(!firstLoadDone){
       scheduleStartupRetry();
     } else {
       setStatus('error',lastOkTime?'Stale · '+lastOkTime:'Update failed');
-      if(!silent) showError('Could not fetch scores: '+err.message);
+      refreshIn(60);
     }
-  } finally{
-    if(!silent){ btn.disabled=false; btn.classList.remove('spinning'); }
   }
 }
 
@@ -1224,6 +750,3 @@ if('serviceWorker' in navigator && location.protocol!=='file:')
   // First visit installs the worker after this runs; it also changes on update.
   navigator.serviceWorker.addEventListener('controllerchange',ask);
 })();
-
-if(!paintSnapshot()) showSkeletons();
-fetchScores();

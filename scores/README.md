@@ -21,10 +21,11 @@ Then open http://localhost:8000. Opening `index.html` via `file://` will fail be
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | Markup (dark by default) |
-| `base.css` | Shared styles, linked by both `index.html` and `light-preview.html` |
-| `light.css` | Light-mode overrides, applied only via `prefers-color-scheme` |
-| `scores.js` | Fetching, parsing, rendering, refresh loop |
+| `index.html`, `dashboard.js` | Main dashboard, drawn from the data in `scores.js` |
+| `nfl-week.html`, `nba-day.html`, `league.js` | NFL and NBA pages |
+| `dashboard.css` | Styles for every page, light and dark |
+| `shared.js` | Helpers and the live band, used by every page |
+| `scores.js` | Dashboard fetching, parsing, caching, refresh loop |
 | `manifest.json` | PWA manifest (installable, standalone, dark) |
 | `sw.js` | Service worker — caches the app shell for offline launch |
 | `icon.png`, `icon-192.png`, `icon-512.png` | App icons |
@@ -33,10 +34,10 @@ Then open http://localhost:8000. Opening `index.html` via `file://` will fail be
 
 Any static host works; GitHub Pages is fine (the service worker needs HTTPS, which Pages provides). Paths are relative, so a project subpath like `user.github.io/the-score/` works without changes.
 
-`light-preview.html` is a development-only copy that forces light mode on regardless of OS setting — safe to delete before deploying. `preview-multi-hero.html` and `preview-multi-hero-dark.html` are also development-only: they stub out the network and render fixed mock data (two live games, one countdown, off-season cards) so hero states can be checked without waiting for real games. All three are regenerated from `index.html` / `light-preview.html`, so edit those, not the previews.
+To check the live view without a live game, add `?replay=sixers` (or `eagles`, `flyers`, `phillies`, `union`) to the dashboard's address.
 
 When you push updated files, bump `VERSION` at the top of `sw.js` — otherwise installed clients keep serving the previously cached shell.
 
 ## Refresh
 
-The page auto-refreshes on an interval that tightens when a game is live and relaxes when nothing is on. If a refresh fails, the header shows the time of the last good update marked stale rather than pretending the data is current.
+The page auto-refreshes on an interval that tightens when a game is live and relaxes when nothing is on. If a refresh fails, a notice shows the time of the last good update rather than pretending the data is current.

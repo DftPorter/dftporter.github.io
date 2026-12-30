@@ -1,10 +1,10 @@
-const VERSION = 'the-score-v25';
-const SHELL = ['./', './index.html', './scores.js', './base.css', './light.css', './manifest.json', './icon.png', './icon-192.png', './icon-512.png',
-  './nfl-week.html', './nfl-week.js', './nfl-week.css',
-  './nba-day.html', './nba-day.js'];
+const VERSION = 'the-score-v28';
+const SHELL = ['./', './index.html', './nfl-week.html', './nba-day.html', './shared.js', './scores.js', './dashboard.js', './league.js',
+  './dashboard.css', './manifest.json', './icon.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // 'reload' skips the browser's own cache, so an update can't mix old files with new.
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -39,7 +39,9 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     caches.match(req).then(hit => {
       const live = fetch(req).then(res => {
-        if (res && res.ok) caches.open(VERSION).then(c => c.put(req, res.clone()));
+        // Clone before returning: by the time the cache opens, the page has
+        // already consumed the body and cloning would throw.
+        if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
         return res;
       }).catch(() => hit);
       return hit || live;
