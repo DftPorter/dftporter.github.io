@@ -28,11 +28,20 @@ function pickTeamColor(team,useAlt){
 }
 
 // ESPN's dark set is drawn for dark grounds; fall back to the standard mark.
+// Wide, short logos look small in a square slot, football's most of all. These
+// scales, measured from the images, bring them to about the area of a round one.
+const WIDE={
+  nfl:{bal:1.4,buf:1.18,car:1.32,cin:1.16,cle:1.11,den:1.35,det:1.11,gb:1.2,jax:1.13,kc:1.2,lac:1.4,lar:1.14,mia:1.09,ne:1.4,nyg:1.1,nyj:1.4,phi:1.17,sf:1.12,sea:1.4,wsh:1.31},
+  nba:{lal:1.25,no:1.4,okc:1.28,orl:1.14,utah:1.17},
+  nhl:{car:1.25,det:1.13,la:1.22,min:1.2,mtl:1.17,nsh:1.28,phi:1.16,stl:1.09,utah:1.13,wsh:1.2},
+  mlb:{cin:1.16},
+};
 function logo(url,alwaysDark){
   if(!url) return '';
+  const id=/(\w+)\/500(?:-dark)?\/(?:scoreboard\/)?(\w+)\.png/.exec(url), fit=WIDE[id?.[1]]?.[id?.[2].toLowerCase()];
   const dark=url.replace('/500/','/500-dark/');
   return '<picture><source srcset="'+esc(dark)+'"'+(alwaysDark?'':' media="(prefers-color-scheme: dark)"')+'>'
-    +'<img src="'+esc(url)+'" alt="" onerror="this.previousElementSibling?.remove()"></picture>';
+    +'<img src="'+esc(url)+'" alt=""'+(fit?' style="--fit:'+fit+'"':'')+' onerror="this.previousElementSibling?.remove()"></picture>';
 }
 
 // ── Team color ──

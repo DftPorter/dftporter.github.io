@@ -1,4 +1,4 @@
-const VERSION = 'the-score-v29';
+const VERSION = 'the-score-v30';
 const SHELL = ['./', './index.html', './nfl-week.html', './nba-day.html', './shared.js', './scores.js', './dashboard.js', './league.js',
   './dashboard.css', './manifest.json', './icon.png', './icon-192.png', './icon-512.png'];
 
