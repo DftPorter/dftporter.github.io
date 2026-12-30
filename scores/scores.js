@@ -298,6 +298,8 @@ async function fetchTeamData(key){
     if(schRes) setCachedSchedule(key, schRes);
   }
   const sbRes=await espnFetch(base+'/scoreboard').catch(()=>null);
+  // No answer is not the same as no games: without this the team reads as off-season.
+  if(!schRes&&!sbRes) throw new Error('ESPN unreachable: '+key);
   const now=Date.now();
   const seasonType=schRes?.season?.type;
   const isOffseason=(typeof seasonType==='object'?seasonType?.type:seasonType)===4;
@@ -667,11 +669,12 @@ async function fetchScores(){
       Promise.allSettled(TEAM_ORDER.map(k=>fetchTeamData(k))),
       fetchNews(),
     ]);
+    if(results.every(r=>r.status==='rejected')) throw results[0].reason;
     const scores={};
     TEAM_ORDER.forEach((k,i)=>{
       scores[k]=results[i].status==='fulfilled'
         ?results[i].value
-        :{featuredStatus:'offseason',featured:null,lastResult:null,nextGame:null,completedDateMs:0,offseasonNote:'Data unavailable',featuredDateMs:0,nextGameDateMs:0};
+        :{featuredStatus:'offseason',featured:null,lastResult:null,nextGame:null,completedDateMs:0,offseasonNote:'Scores aren’t loading',featuredDateMs:0,nextGameDateMs:0};
     });
     const hasRealData=newsItems.length>0||TEAM_ORDER.some(k=>scores[k].lastResult||scores[k].featured||scores[k].nextGame);
     if(!hasRealData){
