@@ -76,18 +76,21 @@
   }
 
   // ───────────────────────── Fairness ─────────────────────────
+  const wholeMins = m => Math.max(1, Math.round(m));
   function measure(mins) {
     const max = Math.max(...mins), min = Math.min(...mins);
     const mean = mins.reduce((a, b) => a + b, 0) / mins.length;
     // Mostly about the gap between people, but a fair hour loses to a fair 20 minutes.
-    return { spread: max - min, mean, max, score: max - min + mean * 0.35 };
+    // The gap people see comes from the whole minutes they see, so the two always add up.
+    const shown = mins.map(wholeMins);
+    return { spread: Math.max(...shown) - Math.min(...shown), mean, max, score: max - min + mean * 0.35 };
   }
   function fairness(spread) {
     const n = Math.round(spread);
     return n <= 1 ? "Dead even" : fmtMins(n) + " difference";
   }
   function fmtMins(m) {
-    m = Math.max(1, Math.round(m));
+    m = wholeMins(m);
     if (m < 60) return m + " min";
     const r = m % 60;
     return Math.floor(m / 60) + " hr" + (r ? " " + r : "");
