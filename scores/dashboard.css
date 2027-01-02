@@ -124,6 +124,16 @@ footer{display:flex;flex-wrap:wrap;gap:6px 24px;max-width:1280px;margin:0 auto;p
 footer a{text-decoration:underline;text-underline-offset:3px;}
 footer a:hover{color:var(--text);}
 
+/* Wide windows: logos hold their place beside the scores instead of riding out
+   to the screen edges, and the whole band grows. --g is the extra width, up to 920px. */
+@media(min-width:1480px){
+  .live:not(.mini){--g:min(100vw - 1480px,920px);}
+  .live:not(.mini) .score{height:calc(380px + var(--g)*.1);}
+  .live:not(.mini) .side .num{font-size:calc(180px + var(--g)*.044);}
+  .live:not(.mini) .mark{width:calc(400px + var(--g)*.06);}
+  .live:not(.mini) .mark.l{left:auto;right:calc(50% + 421px + var(--g)*.03);}
+  .live:not(.mini) .mark.r{right:auto;left:calc(50% + 421px + var(--g)*.03);}
+}
 @media(max-width:760px){.band .mark{width:120px;}}
 @media(max-width:940px){.page{grid-template-columns:1fr;gap:44px;}}
 @media(max-width:560px){
