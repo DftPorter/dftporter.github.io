@@ -84,7 +84,7 @@
   }
   function fairness(spread) {
     const n = Math.round(spread);
-    return n <= 1 ? "Dead even" : fmtMins(n) + " apart";
+    return n <= 1 ? "Dead even" : fmtMins(n) + " difference";
   }
   function fmtMins(m) {
     m = Math.max(1, Math.round(m));
@@ -92,8 +92,15 @@
     const r = m % 60;
     return Math.floor(m / 60) + " hr" + (r ? " " + r : "");
   }
+  // "Fairest" runs strictly from the smallest gap up, so the order matches what
+  // the cards say. Places that are even only because they're a long way off for
+  // everybody go after the rest.
   function sortPlaces(list, by) {
-    return list.slice().sort((a, b) => (by === "quick" ? a.mean - b.mean : a.score - b.score));
+    if (by === "quick") return list.slice().sort((a, b) => a.mean - b.mean);
+    if (!list.length) return [];
+    const limit = list.reduce((a, b) => (b.score < a.score ? b : a)).mean * 1.3 + 3;
+    const gap = p => Math.max(1, Math.round(p.spread));
+    return list.slice().sort((a, b) => (a.mean > limit) - (b.mean > limit) || gap(a) - gap(b) || a.mean - b.mean);
   }
 
   // ───────────────────────── Opening hours ─────────────────────────
@@ -147,15 +154,15 @@
     const week = parseHours(oh);
     if (!week) return null;
     const at = when || new Date(), dow = at.getDay(), now = at.getHours() * 60 + at.getMinutes();
-    const suffix = when ? " then" : "";
+    const then = when ? clock(now) : "";
     // Yesterday's late hours can still be running in the small hours of today.
     const live = week[dow].concat(week[(dow + 6) % 7].map(([a, b]) => [a - 1440, b - 1440]));
     const cur = live.find(([a, b]) => now >= a && now < b);
     if (cur) {
       if (cur[1] - cur[0] >= 1440) return { open: true, text: "Open all day" };
-      return { open: true, text: "Open" + suffix + " until " + clock(cur[1]) };
+      return { open: true, text: when ? "Open at " + then + ", until " + clock(cur[1]) : "Open until " + clock(cur[1]) };
     }
-    if (when) return { open: false, text: "Closed then" };
+    if (when) return { open: false, text: "Closed at " + then };
     for (let i = 0; i < 7; i++) {
       const d = (dow + i) % 7;
       const next = week[d].map(r => r[0]).filter(a => i > 0 || a > now).sort((x, y) => x - y)[0];
@@ -323,17 +330,29 @@
     return (j.features || []).map(f => Object.assign(photonLabel(f.properties), { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }))
       .filter(s => s.main && !seen[s.main + s.sub] && (seen[s.main + s.sub] = 1));
   }
+  // Returns every reasonable match, best first, so the caller can ask "which one?"
+  // when the same words mean places far apart.
   async function geocode(q, near, signal) {
     const c = parseCoords(q);
-    if (c) return Object.assign(c, { label: q.trim() });
+    if (c) return [Object.assign(c, { label: q.trim() })];
     const viaNominatim = async () => {
-      const j = await getJson("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" + encodeURIComponent(q), { signal });
+      const j = await getJson("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&addressdetails=1&q=" + encodeURIComponent(q), { signal });
       if (!j.length) throw new Oops("none");
-      return { lat: +j[0].lat, lon: +j[0].lon, label: j[0].display_name.split(",").slice(0, 2).join(",") };
+      return j.map(x => {
+        const a = x.address || {}, parts = x.display_name.split(",").map(s => s.trim()), main = x.name || parts.slice(0, /^\d/.test(parts[0]) ? 2 : 1).join(" ");
+        const town = a.city || a.town || a.village || a.county, sub = [town, a.state, a.country].filter((v, i, l) => v && v !== main && l.indexOf(v) === i);
+        return { lat: +x.lat, lon: +x.lon, main, sub: sub.join(", "), label: [main, sub[0]].filter(Boolean).join(", ") };
+      });
     };
-    const viaPhoton = async () => { const s = await suggest(q, near, signal); if (!s.length) throw new Oops("none"); return s[0]; };
+    const viaPhoton = async () => { const s = await suggest(q, near, signal); if (!s.length) throw new Oops("none"); return s; };
     try { return await firstOf([viaNominatim, viaPhoton]); }
-    catch (e) { if (e instanceof Oops) return null; throw e; }
+    catch (e) { if (e instanceof Oops) return []; throw e; }
+  }
+  // One entry per distinct area; more than one means we should ask.
+  function distinct(found, near) {
+    const out = [];
+    found.forEach(f => { if (!out.some(o => km(o, f) < 25)) out.push(f); });
+    return near && out.length > 1 ? out.sort((a, b) => km(a, near) - km(b, near)) : out;
   }
   async function reverse(lat, lon, signal) {
     const j = await getJson("https://photon.komoot.io/reverse?lat=" + lat + "&lon=" + lon, { signal, timeout: 6000 });
@@ -487,6 +506,6 @@
   return {
     VIBES, MODES, Oops, km, estimateMins, weightedMiddle, candidates, parseCoords, measure, fairness, fmtMins, sortPlaces,
     parseHours, openState, safeUrl, toPlace, dedupe, shortlist, encodeSpot, decodeSpot, photonLabel,
-    suggest, geocode, reverse, routeLine, search, widen,
+    clock, distinct, suggest, geocode, reverse, routeLine, search, widen,
   };
 });

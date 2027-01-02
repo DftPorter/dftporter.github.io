@@ -27,7 +27,7 @@
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M8 16L17 7M9 7h8v8"/></symbol>
-  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 3.5l4 4M5 12v7h14v-7"/></symbol>
 </svg>
 
@@ -49,41 +49,35 @@
       <div class="people" id="people" role="group" aria-label="Who's coming"></div>
 
       <fieldset>
-        <legend>What are we doing</legend>
-        <div class="chips" data-vibes></div>
+        <legend>What are we doing <small>Pick one or more</small></legend>
+        <div class="chips" id="plan-vibes"></div>
       </fieldset>
 
       <fieldset>
         <legend>When</legend>
-        <div class="when">
-          <div class="seg" role="radiogroup" aria-label="When">
-            <label><input type="radio" name="when" value="now" checked><span>Now</span></label>
-            <label><input type="radio" name="when" value="later"><span>Later</span></label>
-          </div>
-          <input type="datetime-local" id="when-at" aria-label="Date and time" hidden>
-        </div>
+        <div class="when" id="plan-when"></div>
       </fieldset>
 
-      <div class="error" id="error" role="alert" hidden></div>
-
-      <div class="go"><button class="cta" type="submit"><span>Find the fair spot</span><svg class="i flip"><use href="#i-back"/></svg></button></div>
+      <div class="go"><div class="error" id="error" role="alert" hidden></div><button class="cta" type="submit"><span>Find the fair spot</span><svg class="i flip"><use href="#i-back"/></svg></button></div>
     </form>
   </section>
 
   <section id="view-results" aria-label="Fair spots" hidden>
     <div class="bar">
       <button class="round" id="back" type="button" aria-label="Back to start points"><svg class="i"><use href="#i-back"/></svg></button>
-      <div class="chips scroll" data-vibes></div>
+      <button class="summary" id="summary" type="button"><span id="summary-text"></span><b>Change</b></button>
+      <button class="round saved-round" id="open-saved-2" type="button" aria-label="Saved spots"><svg class="i"><use href="#i-heart"/></svg><b id="saved-count-2"></b></button>
     </div>
+    <div class="far-note" id="far-note" hidden></div>
     <div class="shared-note" id="shared-note" hidden></div>
     <div class="tools" id="tools">
-      <h2 id="count" aria-live="polite"></h2>
-      <div class="seg small" role="radiogroup" aria-label="Sort by">
+      <div class="line"><h2 id="count" aria-live="polite"></h2>
+      <button class="zoom" id="fit" type="button"><svg class="i"><use href="#i-zoom"/></svg><span></span></button></div>
+      <div class="line"><div class="seg small" role="radiogroup" aria-label="Sort by">
         <label><input type="radio" name="sort" value="fair" checked><span>Fairest</span></label>
         <label><input type="radio" name="sort" value="quick"><span>Quickest</span></label>
       </div>
-      <label class="toggle"><input type="checkbox" id="only-open"><span>Open</span></label>
-      <button class="round fit" id="fit" type="button"><svg class="i"><use href="#i-fit"/></svg></button>
+      <label class="toggle"><input type="checkbox" id="only-open"><span id="open-label"></span></label></div>
     </div>
     <div class="cards" id="cards"></div>
   </section>
@@ -103,9 +97,21 @@
   <button type="button" id="cancel">Cancel</button>
 </div>
 
+<div id="toast" role="status" hidden></div>
+
+<dialog id="change" aria-labelledby="change-title">
+  <form class="sheet" id="change-form" novalidate>
+    <div class="sheet-head"><h2 id="change-title">Change the plan</h2><button class="round plain" data-close type="button" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <fieldset><legend>What are we doing <small>Pick one or more</small></legend><div class="chips" id="change-vibes"></div></fieldset>
+    <fieldset><legend>When</legend><div class="when" id="change-when"></div></fieldset>
+    <div class="error" id="change-error" role="alert" hidden></div>
+    <button class="cta" type="submit">Update spots</button>
+  </form>
+</dialog>
+
 <dialog id="share" aria-labelledby="share-title">
   <div class="sheet">
-    <div class="sheet-head"><h2 id="share-title"></h2><button class="round plain" id="share-close" type="button" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="sheet-head"><h2 id="share-title"></h2><button class="round plain" data-close type="button" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
     <p>Edit it if you like, then send it wherever your people are. Start addresses are never included.</p>
     <textarea id="share-text" aria-label="Message to share" spellcheck="false" rows="7"></textarea>
     <button class="cta" id="share-copy" type="button"></button>

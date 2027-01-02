@@ -80,8 +80,8 @@
   function fitTo(pts, maxZoom = 15) {
     if (!pts.length) return;
     const small = !wide.matches, h = map.getSize().y;
-    const low = small && S.view === "results" ? Math.min(h * 0.6, $("cards").offsetHeight + 60) : 60;
-    map.fitBounds(pts, { paddingTopLeft: [50, small ? 90 : 80], paddingBottomRight: [70, low], maxZoom, animate: !calm.matches });
+    const low = small && S.view === "results" ? Math.min(h * 0.65, $("cards").offsetHeight + (S.shared ? 50 : 125)) : 60;
+    map.fitBounds(pts, { paddingTopLeft: [50, small ? (S.view === "results" && !$("far-note").hidden ? 170 : S.shared ? 260 : 120) : 80], paddingBottomRight: [70, low], maxZoom, animate: !calm.matches });
   }
   function drawPlan(fit) {
     pins.clearLayers(); lines.clearLayers();
@@ -144,21 +144,22 @@
   // ───────── views ─────────
   function show(view) {
     S.view = view; document.body.dataset.view = view;
+    if (view !== "results") document.body.classList.remove("is-shared");
     ["plan", "results", "saved"].forEach(v => { $("view-" + v).hidden = v !== view; });
     map.invalidateSize();
   }
   function go(view, { push = true } = {}) {
     if (push && view !== S.view) history.pushState({ view }, "", location.pathname + location.search);
     show(view);
-    if (view === "plan") { drawPlan(true); }
+    if (view === "plan") { planVibes(); planWhen(); drawPlan(true); }
     if (view === "saved") renderSaved();
   }
   function home() {
-    stop(); S.shared = null;
+    stop(); if (S.shared) S.when = ""; S.shared = null;
     if (S.view !== "plan") go("plan");
   }
   addEventListener("popstate", e => {
-    if ($("share").open) $("share").close();
+    document.querySelectorAll("dialog[open]").forEach(d => d.close()); $("toast").hidden = true;
     stop();
     const v = (e.state && e.state.view) || "plan";
     if (v === "results" && S.results.length) { show("results"); renderResults(true); }
@@ -184,7 +185,7 @@
   }
   function personRow(p, i, many) {
     const who = () => label(p, i), listId = "opts-" + i;
-    let options = [], active = -1, timer, ac;
+    let options = [], active = -1, timer, ac, resume = false;
     const list = el("ul", { class: "opts", role: "listbox", id: listId, "aria-label": "Suggestions", hidden: true });
     const addr = el("input", { class: "addr", type: "text", placeholder: "Street, postcode or place", "aria-label": "Start point for " + who(), role: "combobox",
       "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": listId, enterkeyhint: "search", autocapitalize: "words",
@@ -207,23 +208,26 @@
       },
       onblur: () => { clearTimeout(timer); if (ac) ac.abort(); close(); } });
     addr.value = p.text;
-    function open(got) {
-      options = got; active = -1;
-      list.replaceChildren(...got.map((s, k) => el("li", { role: "option", id: listId + "-" + k, "aria-selected": "false",
+    const items = () => [...list.querySelectorAll("[role=option]")];
+    function open(got, question) {
+      options = got; active = -1; resume = !!question;
+      list.replaceChildren(question ? el("li", { class: "ask", role: "presentation" }, question) : "", ...got.map((s, k) => el("li", { role: "option", id: listId + "-" + k, "aria-selected": "false",
         onpointerdown: e => e.preventDefault(), onmouseenter: () => mark(k), onclick: () => choose(s) }, el("b", {}, s.main), s.sub && el("small", {}, s.sub))));
       list.hidden = !got.length; addr.setAttribute("aria-expanded", String(!!got.length));
     }
     function close() { list.hidden = true; active = -1; addr.setAttribute("aria-expanded", "false"); addr.removeAttribute("aria-activedescendant"); }
     function mark(k) {
-      active = k; [...list.children].forEach((li, n) => li.setAttribute("aria-selected", String(n === k)));
-      addr.setAttribute("aria-activedescendant", listId + "-" + k); list.children[k].scrollIntoView({ block: "nearest" });
+      active = k; items().forEach((li, n) => li.setAttribute("aria-selected", String(n === k)));
+      addr.setAttribute("aria-activedescendant", listId + "-" + k); items()[k].scrollIntoView({ block: "nearest" });
     }
     function choose(s) {
-      Object.assign(p, { lat: s.lat, lon: s.lon, text: s.label }); addr.value = s.label; close(); savePlan(); drawPlan(true);
+      Object.assign(p, { lat: s.lat, lon: s.lon, text: s.label }); addr.value = s.label; row.classList.remove("missing"); fail(""); savePlan(); drawPlan(true);
+      const carryOn = resume; close();
+      if (carryOn) return find(); // they'd already pressed the button
       const next = [...$("people").querySelectorAll(".addr")].find(x => !x.value.trim());
       if (next) next.focus(); else addr.blur();
     }
-    const name = el("input", { class: "name", type: "text", placeholder: who(), "aria-label": "Name of person " + (i + 1), maxlength: 24, enterkeyhint: "next",
+    const name = el("input", { class: "name", type: "text", placeholder: i === 0 ? "Your name" : many ? "Their name" : "Friend's name", "aria-label": "Name of person " + (i + 1), maxlength: 24, enterkeyhint: "next",
       oninput: () => { p.name = name.value; addr.setAttribute("aria-label", "Start point for " + who()); savePlan(); drawPlan(); } });
     name.value = p.name;
     const mode = el("select", { class: "mode", "aria-label": "How " + who() + " is travelling", onchange: () => { p.mode = mode.value; savePlan(); drawPlan(); } },
@@ -233,6 +237,7 @@
     } }, icon("x")) : "";
     const here = i === 0 ? el("button", { type: "button", class: "side", "aria-label": "Use my location", title: "Use my location", onclick: () => locate(p, addr, here) }, icon("pin")) : "";
     const row = el("div", { class: "person", style: { "--c": COLORS[i] } }, el("span", { class: "dot" }), el("div", { class: "fields" }, el("div", { class: "row" }, name, mode), addr), here, side, list);
+    row.ask = (got, question) => { addr.focus({ preventScroll: true }); open(got, question); row.scrollIntoView({ block: "start" }); };
     return row;
   }
   function locate(p, input, btn) {
@@ -248,34 +253,31 @@
       fail(err.code === 1 ? "Location is blocked. Allow it in your browser settings, or type an address instead." : "Couldn't get your location just now. Type an address instead.");
     }, { timeout: 10000, maximumAge: 60000 });
   }
-  function renderVibes() {
-    document.querySelectorAll("[data-vibes]").forEach(box => {
-      if (!box.children.length) box.append(...Object.keys(HW.VIBES).map(v => el("button", { type: "button", class: "chip", "data-v": v, onclick: () => toggleVibe(v) }, vibeIcon(v), v)));
-      box.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(S.vibes.includes(c.dataset.v))));
-    });
+  const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+  // Both pickers appear twice (the form, and the "Change" sheet). Each returns a
+  // function that redraws it from the current value.
+  function vibePicker(box, get, set) {
+    box.append(...Object.keys(HW.VIBES).map(v => el("button", { type: "button", class: "chip", "data-v": v, onclick: () => {
+      set(get().includes(v) ? get().filter(x => x !== v) : get().concat(v)); draw();
+    } }, vibeIcon(v), v)));
+    const draw = () => box.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(get().includes(c.dataset.v))));
+    draw(); return draw;
   }
-  let vibeTimer;
-  function toggleVibe(v) {
-    const on = S.vibes.includes(v);
-    if (on && S.vibes.length === 1) return; // always looking for something
-    S.vibes = on ? S.vibes.filter(x => x !== v) : S.vibes.concat(v);
-    savePlan(); renderVibes();
-    // On the results screen, wait a beat so picking two only searches once.
-    clearTimeout(vibeTimer);
-    if (S.view === "results" && !S.shared) vibeTimer = setTimeout(() => find(true), 600);
-  }
-  function setWhen() {
-    const later = document.querySelector("[name=when]:checked").value === "later", box = $("when-at");
-    box.hidden = !later;
-    const local = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-    box.min = local(new Date());
-    if (later && !box.value) { const d = new Date(); if (d.getHours() >= 18) d.setDate(d.getDate() + 1); d.setHours(19, 0, 0, 0); box.value = local(d); }
-    S.when = later ? box.value : "";
+  const localStamp = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  function evening() { const d = new Date(); if (d.getHours() >= 18) d.setDate(d.getDate() + 1); d.setHours(19, 0, 0, 0); return localStamp(d); }
+  function whenPicker(box, name, get, set) {
+    const radio = (v, text) => el("label", {}, el("input", { type: "radio", name: "when-" + name, value: v, onchange: () => { set(v === "now" ? "" : at.value || evening()); draw(); } }), el("span", {}, text));
+    const at = el("input", { type: "datetime-local", class: "when-at", "aria-label": "Date and time", onchange: () => { set(at.value || evening()); draw(); } });
+    box.append(el("div", { class: "seg", role: "radiogroup", "aria-label": "When" }, radio("now", "Now"), radio("later", "Later")), at);
+    const draw = () => {
+      const v = get(); at.hidden = !v; at.min = localStamp(new Date()); if (v) at.value = v;
+      box.querySelectorAll("[type=radio]").forEach(r => { r.checked = (r.value === "later") === !!v; });
+    };
+    draw(); return draw;
   }
 
   // ───────── searching ─────────
   async function find(keepCentre) {
-    setWhen();
     const live = S.people.filter(p => p.text.trim());
     if (live.length < 2) {
       fail("Two start points, minimum. Otherwise you're just going out alone.");
@@ -283,6 +285,7 @@
       if (gap >= 0) { rows[gap].classList.add("missing"); rows[gap].querySelector(".addr").focus(); }
       return;
     }
+    if (!S.vibes.length) return fail("Pick at least one thing to do.");
     stop(); fail("");
     const mine = (run = new AbortController()), signal = mine.signal, from = S.view;
     if (document.activeElement) document.activeElement.blur();
@@ -292,7 +295,13 @@
         busy("Finding everyone…");
         for (const p of live) {
           if (p.lat != null) continue;
-          const asked = p.text, g = await HW.geocode(asked, located()[0], signal);
+          const asked = p.text.trim(), near = located()[0], found = HW.distinct(await HW.geocode(asked, near, signal), near), g = found[0];
+          if (found.length > 1) {
+            stop(); savePlan(); renderPeople();
+            const row = document.querySelectorAll(".person")[S.people.indexOf(p)];
+            row.ask(found.slice(0, 6), "Which “" + asked + "”?");
+            return fail("There's more than one “" + asked + "”. Pick the right one and we'll carry on.");
+          }
           if (!g) { const row = document.querySelectorAll(".person")[S.people.indexOf(p)]; if (row) row.classList.add("missing"); throw new HW.Oops("Couldn't find “" + asked + "”. Try adding a town or postcode."); }
           Object.assign(p, { lat: g.lat, lon: g.lon, text: g.label });
         }
@@ -340,7 +349,7 @@
   const saved = r => S.saved.some(x => x.id === keyOf(r));
 
   function renderLoading() {
-    $("tools").hidden = false; $("shared-note").hidden = true; $("count").textContent = "Looking…";
+    $("tools").hidden = false; $("shared-note").hidden = $("far-note").hidden = true; $("count").textContent = "Looking…"; labelResults();
     $("cards").replaceChildren(...(wide.matches ? [0, 1, 2].map(() => el("div", { class: "skel" })) : []));
     pins.clearLayers(); drawPlan(true);
   }
@@ -352,7 +361,8 @@
   function renderResults(fit) {
     const list = visible(), all = S.shared ? list : pool();
     $("tools").hidden = !!S.shared; $("shared-note").hidden = !S.shared;
-    document.querySelector(".bar .chips").hidden = !!S.shared;
+    document.body.classList.toggle("is-shared", !!S.shared);
+    labelResults(); farNote();
     if (!list.length) return renderEmpty("None of these list opening hours that fit. Plenty of places just don't publish them.", "Show all", () => { $("only-open").checked = S.onlyOpen = false; renderResults(true); });
     $("count").textContent = all.length + (all.length === 1 ? " spot" : " spots");
     if (!list.some(r => keyOf(r) === S.pick)) S.pick = keyOf(list[0]);
@@ -366,7 +376,7 @@
     }
     const box = $("cards"), x = box.scrollLeft, y = box.scrollTop;
     box.replaceChildren(...cards); box.scrollLeft = fit ? 0 : x; box.scrollTop = fit ? 0 : y;
-    labelFit(); drawResults(); drawRoutes(); fillAddress();
+    drawResults(); drawRoutes(); fillAddress();
     if (fit) fitTo(resultPoints());
   }
   function card(r, i, scale) {
@@ -402,7 +412,7 @@
     }
     if (!change) return;
     drawResults(); drawRoutes(); fillAddress();
-    const r = picked(), low = wide.matches ? 40 : box.offsetHeight + 70, pt = map.latLngToContainerPoint([r.lat, r.lon]), size = map.getSize();
+    const r = picked(), low = wide.matches ? 40 : box.offsetHeight + 110, pt = map.latLngToContainerPoint([r.lat, r.lon]), size = map.getSize();
     if (pt.x < 60 || pt.x > size.x - 60 || pt.y < 90 || pt.y > size.y - low) fitTo(resultPoints());
   }
   let swipe;
@@ -431,7 +441,37 @@
       } catch (e) { /* fine without */ }
     }, 500);
   }
-  function labelFit() { const t = S.zoomed ? "Show everyone" : "Zoom to the spots"; $("fit").title = t; $("fit").setAttribute("aria-label", t); }
+  const timeOnly = d => HW.clock(d.getHours() * 60 + d.getMinutes());
+  function labelResults() {
+    const at = whenDate();
+    $("summary-text").textContent = S.vibes.join(", ") + " · " + (at ? at.toLocaleDateString([], { weekday: "short" }) + " " + timeOnly(at) : "Now");
+    $("open-label").textContent = at ? "Open at " + timeOnly(at) : "Open now";
+    $("fit").querySelector("span").textContent = S.zoomed ? "Show everyone" : "Zoom to spots";
+  }
+  // A huge trip usually means a start point matched the wrong town.
+  function farNote() {
+    const best = !S.shared && S.results.length && HW.sortPlaces(S.results)[0], far = best && best.mean > 150;
+    $("far-note").hidden = !far;
+    if (far) $("far-note").replaceChildren(el("p", {}, el("b", {}, "That's about " + HW.fmtMins(best.mean) + " each."), " Are these right? " + S.people.filter(p => p.lat != null).map(p => p.text).join(" and ") + "."),
+      el("button", { type: "button", onclick: home }, "Edit"));
+  }
+  const draft = { vibes: [], when: "" };
+  let draftVibes, draftWhen;
+  function openChange() {
+    draft.vibes = S.vibes; draft.when = S.when; $("change-error").hidden = true;
+    if (!draftVibes) {
+      draftVibes = vibePicker($("change-vibes"), () => draft.vibes, v => { draft.vibes = v; $("change-error").hidden = true; });
+      draftWhen = whenPicker($("change-when"), "change", () => draft.when, v => { draft.when = v; });
+    }
+    draftVibes(); draftWhen(); $("change").showModal();
+  }
+  function applyChange(e) {
+    e.preventDefault();
+    if (!draft.vibes.length) { $("change-error").textContent = "Pick at least one thing to do."; $("change-error").hidden = false; return; }
+    const again = !sameSet(draft.vibes, S.vibes) || !S.results.length;
+    S.vibes = draft.vibes; S.when = draft.when; savePlan(); $("change").close();
+    if (again) find(true); else { S.pick = null; renderResults(true); }
+  }
 
   // ───────── saved ─────────
   function toggleSave(r) {
@@ -439,8 +479,15 @@
     S.saved = S.saved.some(x => x.id === id) ? S.saved.filter(x => x.id !== id)
       : [{ id, name: r.name, kind: r.kind, vibe: r.vibe, address: r.address, lat: r.lat, lon: r.lon }].concat(S.saved);
     store.set("hw-saved", S.saved); countSaved();
+    if (S.view === "results") saved(r) ? toast("Saved", "View saved", () => go("saved")) : toast("Removed from saved");
   }
-  const countSaved = () => { $("saved-count").textContent = S.saved.length || ""; };
+  const countSaved = () => { $("saved-count").textContent = $("saved-count-2").textContent = S.saved.length || ""; };
+  let toastTimer;
+  function toast(text, action, fn) {
+    clearTimeout(toastTimer);
+    $("toast").replaceChildren(el("span", {}, text), action ? el("button", { type: "button", onclick: () => { $("toast").hidden = true; fn(); } }, action) : "");
+    $("toast").hidden = false; toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4500);
+  }
   function renderSaved() {
     $("saved-list").replaceChildren(...(S.saved.length ? S.saved.map(r => el("li", { class: "keep", style: { "--tint": (HW.VIBES[r.vibe] || HW.VIBES.Eat).tint } },
       vibeIcon(HW.VIBES[r.vibe] ? r.vibe : "Eat"),
@@ -487,8 +534,10 @@
     S.shared = Object.assign(s, mins.length ? HW.measure(mins) : { spread: 0 }, { id: "s" + s.lat + "," + s.lon, mins, approx: [], slots: mins.map((_, i) => i), chips: [] });
     S.when = s.when; S.results = []; S.ctx = null; S.pick = S.shared.id;
     const at = whenDate();
-    $("shared-note").replaceChildren(el("span", {}, "Someone picked this for you", at ? ": " + at.toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""),
-      el("button", { type: "button", onclick: home }, "Plan your own"));
+    $("shared-note").replaceChildren(el("div", {},
+      el("h2", {}, "You're invited to meet here"), at && el("p", { class: "at" }, at.toLocaleString([], { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })),
+      el("p", {}, "halfway finds places that are a similar trip for everyone. " + (mins.length ? "The bars show how long each person would travel." : ""))),
+      el("button", { type: "button", onclick: home }, "Plan your own meetup"));
     show("results"); renderResults(true);
     return true;
   }
@@ -499,13 +548,14 @@
   $("saved-back").onclick = () => history.back();
   $("open-saved").onclick = () => { stop(); go("saved"); };
   $("cancel").onclick = () => { stop(); if (S.results.length) renderResults(true); else home(); };
-  $("fit").onclick = () => { S.zoomed = !S.zoomed; labelFit(); fitTo(resultPoints()); };
+  $("fit").onclick = () => { S.zoomed = !S.zoomed; labelResults(); fitTo(resultPoints()); };
+  $("open-saved-2").onclick = $("open-saved").onclick;
+  $("summary").onclick = openChange; $("change-form").onsubmit = applyChange;
   $("only-open").onchange = e => { S.onlyOpen = e.target.checked; S.pick = null; renderResults(true); };
   document.querySelectorAll("[name=sort]").forEach(r => { r.onchange = () => { S.sort = r.value; S.pick = null; renderResults(true); }; });
-  document.querySelectorAll("[name=when]").forEach(r => { r.onchange = setWhen; });
-  $("when-at").onchange = setWhen;
-  $("share-close").onclick = () => $("share").close();
-  $("share").onclick = e => { if (e.target === $("share")) $("share").close(); };
+  document.querySelectorAll("dialog").forEach(d => {
+    d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
+  });
   $("share-copy").onclick = copy;
   $("share-native").onclick = () => navigator.share({ text: $("share-text").value }).catch(() => {});
   addEventListener("hashchange", openShared);
@@ -514,7 +564,9 @@
   const turn = (store.get("hw-head", -1) + 1) % HEADLINES.length || 0;
   store.set("hw-head", turn);
   $("headline").append(...HEADLINES[turn].map(t => el("span", {}, t)));
-  renderPeople(); renderVibes(); countSaved(); setWhen(); labelFit();
+  renderPeople(); countSaved(); labelResults();
+  const planVibes = vibePicker($("plan-vibes"), () => S.vibes, v => { S.vibes = v; fail(""); savePlan(); });
+  const planWhen = whenPicker($("plan-when"), "plan", () => S.when, v => { S.when = v; });
   if (!openShared()) { history.replaceState({ view: "plan" }, ""); drawPlan(true); }
 
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("./sw.js").catch(() => {});
